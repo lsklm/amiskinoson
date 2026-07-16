@@ -1,121 +1,156 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { getShowings } from './api/cinemaApi'
 import './App.css'
 
+const dateFormatter = new Intl.DateTimeFormat('et-EE', {
+  weekday: 'short',
+  day: '2-digit',
+  month: '2-digit',
+})
+
+const timeFormatter = new Intl.DateTimeFormat('et-EE', {
+  hour: '2-digit',
+  minute: '2-digit',
+})
+const emptyShowings = []
+
+function formatDate(value) {
+  return dateFormatter.format(new Date(value))
+}
+
+function formatTime(value) {
+  return timeFormatter.format(new Date(value))
+}
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [search, setSearch] = useState('')
+  const [cinema, setCinema] = useState('all')
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ['showings'],
+    queryFn: getShowings,
+    staleTime: 60_000,
+  })
+
+  const showings = data?.showings ?? emptyShowings
+  const cinemas = useMemo(
+    () => [...new Set(showings.map((showing) => showing.cinema).filter(Boolean))],
+    [showings],
+  )
+  const filteredShowings = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase()
+
+    return showings.filter((showing) => {
+      const matchesCinema = cinema === 'all' || showing.cinema === cinema
+      const matchesSearch =
+        !normalizedSearch ||
+        showing.title.toLowerCase().includes(normalizedSearch) ||
+        showing.originalTitle?.toLowerCase().includes(normalizedSearch)
+
+      return matchesCinema && matchesSearch
+    })
+  }, [cinema, search, showings])
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
+    <main className="app-shell">
+      <header className="topbar">
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
+          <p className="eyebrow">Apollo schedule</p>
+          <h1>Kinokavad</h1>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
+        <button className="refresh-button" type="button" onClick={() => refetch()}>
+          {isFetching ? 'Refreshing' : 'Refresh'}
         </button>
+      </header>
+
+      <section className="filters" aria-label="Schedule filters">
+        <label>
+          <span>Search</span>
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Movie title"
+          />
+        </label>
+        <label>
+          <span>Cinema</span>
+          <select value={cinema} onChange={(event) => setCinema(event.target.value)}>
+            <option value="all">All cinemas</option>
+            {cinemas.map((cinemaName) => (
+              <option key={cinemaName} value={cinemaName}>
+                {cinemaName}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
 
-      <div className="ticks"></div>
+      {isLoading && <p className="status">Loading Apollo showings...</p>}
+      {isError && (
+        <p className="status error">
+          Could not load showings. {error?.response?.data?.message || error.message}
+        </p>
+      )}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      {!isLoading && !isError && (
+        <>
+          <div className="result-line">
+            <span>{filteredShowings.length} showings</span>
+            <span>Cache: {data.cache}</span>
+          </div>
+          <section className="showing-grid" aria-label="Showings">
+            {filteredShowings.map((showing) => (
+              <article className="showing-card" key={`${showing.provider}-${showing.showingId}`}>
+                <img
+                  src={showing.posterUrl || '/favicon.svg'}
+                  alt=""
+                  className="poster"
+                  loading="lazy"
+                />
+                <div className="showing-content">
+                  <div className="time-row">
+                    <time dateTime={showing.startsAt}>
+                      <strong>{formatTime(showing.startsAt)}</strong>
+                      <span>{formatDate(showing.startsAt)}</span>
+                    </time>
+                    {showing.ageRating && <span className="rating">{showing.ageRating}</span>}
+                  </div>
+                  <h2>{showing.title}</h2>
+                  {showing.originalTitle && <p className="original-title">{showing.originalTitle}</p>}
+                  <dl>
+                    <div>
+                      <dt>Cinema</dt>
+                      <dd>{showing.cinema}</dd>
+                    </div>
+                    <div>
+                      <dt>Hall</dt>
+                      <dd>{showing.hall || 'TBA'}</dd>
+                    </div>
+                    <div>
+                      <dt>Seats</dt>
+                      <dd>{showing.availableSeats ?? 'TBA'}</dd>
+                    </div>
+                    <div>
+                      <dt>Format</dt>
+                      <dd>{showing.format || 'TBA'}</dd>
+                    </div>
+                  </dl>
+                  <div className="meta">
+                    {showing.language && <span>{showing.language}</span>}
+                    {showing.subtitles?.length > 0 && (
+                      <span>Sub: {showing.subtitles.join(', ')}</span>
+                    )}
+                  </div>
+                  <a className="booking-link" href={showing.bookingUrl} target="_blank">
+                    Buy tickets
+                  </a>
+                </div>
+              </article>
+            ))}
+          </section>
+        </>
+      )}
+    </main>
   )
 }
 
