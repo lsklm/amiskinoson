@@ -54,6 +54,10 @@ function formatSeats(showing) {
     return `${showing.totalSeats}/${showing.availableSeats}`
   }
 
+  if (Number.isFinite(showing.totalSeats)) {
+    return `${showing.totalSeats} kokku`
+  }
+
   return showing.availableSeats ?? 'Täpsustamisel'
 }
 
