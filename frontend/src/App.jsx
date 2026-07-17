@@ -236,40 +236,6 @@ function normalizeImdbRatingFilter(value) {
   return rating.toFixed(1).replace(/\.0$/, '')
 }
 
-function cityForCinema(cinema) {
-  if (!cinema) {
-    return ''
-  }
-
-  if (['Artis', 'Cinamon Kosmos', 'Kino Sõprus'].includes(cinema)) {
-    return 'Tallinn'
-  }
-
-  if (cinema === 'Viimsi Kino') {
-    return 'Viimsi'
-  }
-
-  const cinemaCityMap = [
-    ['Astri', 'Narva'],
-    ['Eeden', 'Tartu'],
-    ['Jõhvi', 'Jõhvi'],
-    ['Keila', 'Keila'],
-    ['Kristiine', 'Tallinn'],
-    ['Lõunakeskus', 'Tartu'],
-    ['Mustamäe', 'Tallinn'],
-    ['Plaza', 'Tallinn'],
-    ['Pärnu', 'Pärnu'],
-    ['Saaremaa', 'Kuressaare'],
-    ['Solaris', 'Tallinn'],
-    ['Tasku', 'Tartu'],
-    ['Viljandi', 'Viljandi'],
-    ['Ülemiste', 'Tallinn'],
-  ]
-  const match = cinemaCityMap.find(([name]) => cinema.includes(name))
-
-  return match?.[1] ?? ''
-}
-
 function inlineFilterStyles(color = 'inherit') {
   return {
     bg: 'transparent',
@@ -459,14 +425,14 @@ function App() {
 
   const showings = data?.showings ?? emptyShowings
   const cities = useMemo(
-    () => sortedUnique(showings.map((showing) => cityForCinema(showing.cinema))),
+    () => sortedUnique(showings.map((showing) => showing.city)),
     [showings],
   )
   const cinemas = useMemo(
     () =>
       sortedUnique(
         showings
-          .filter((showing) => city === 'all' || cityForCinema(showing.cinema) === city)
+          .filter((showing) => city === 'all' || showing.city === city)
           .map((showing) => showing.cinema),
       ),
     [city, showings],
@@ -543,8 +509,7 @@ function App() {
     const minimumImdbRating = Number.parseFloat(imdbRating)
 
     return showings.filter((showing) => {
-      const showingCity = cityForCinema(showing.cinema)
-      const matchesCity = city === 'all' || showingCity === city
+      const matchesCity = city === 'all' || showing.city === city
       const matchesCinema = cinema === 'all' || showing.cinema === cinema
       const matchesLanguage =
         language === 'all' || showing.language?.toLocaleLowerCase('et-EE') === language

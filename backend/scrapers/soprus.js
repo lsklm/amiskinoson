@@ -98,6 +98,7 @@ export async function getSoprusSchedule(dateKey = todayInTallinn()) {
         originalTitle: "",
         startsAt,
         cinema: "Kino Sõprus",
+        city: "Tallinn",
         hall: "",
         ageRating: "",
         genres: splitGenres(genreText),

@@ -149,6 +149,7 @@ export async function getViimsiSchedule(date = todayForViimsi()) {
         originalTitle,
         startsAt: startsAtFromDateAndTime(date, time),
         cinema: "Viimsi Kino",
+        city: "Viimsi",
         hall,
         ageRating,
         genres: [],

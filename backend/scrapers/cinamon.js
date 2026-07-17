@@ -107,6 +107,7 @@ function mapSession(session) {
     originalTitle: film.original_name ?? "",
     startsAt: startsAtFromShowtime(session.showtime),
     cinema: "Cinamon Kosmos",
+    city: "Tallinn",
     hall: formatHall(session.screen_name),
     ageRating: normalizeAgeRating(film.rating),
     genres: compact([film.genre?.name]),

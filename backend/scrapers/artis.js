@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import { normalizeAgeRating } from "./ageRating.js";
+import { cityForCinema } from "./city.js";
 import { normalizeLanguage, normalizeLanguageList } from "./language.js";
 
 const BASE_URL = "https://www.kino.ee";
@@ -140,6 +141,7 @@ export async function getArtisSchedule(date = todayForArtis()) {
         originalTitle: card.find(".schedule-card__secondary-title").text().trim(),
         startsAt,
         cinema,
+        city: cityForCinema(cinema),
         hall: card.find(".schedule-card__hall").text().trim(),
         ageRating: normalizeAgeRating(card.find(".schedule-card__tag").text()),
         genres: card

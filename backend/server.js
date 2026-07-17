@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { getApolloRegionalSchedule } from "./scrapers/apollo.js";
 import { getArtisSchedule } from "./scrapers/artis.js";
+import { cityForCinema } from "./scrapers/city.js";
 import { getCinamonKosmosSchedule } from "./scrapers/cinamon.js";
 import { getSoprusSchedule } from "./scrapers/soprus.js";
 import { getViimsiSchedule } from "./scrapers/viimsi.js";
@@ -41,6 +42,36 @@ function onlySelectedDate(showings, dateKey) {
   return showings.filter((showing) => dateKeyInTallinn(showing.startsAt) === dateKey);
 }
 
+function ensureShowingCity(showing) {
+  if (showing.city) {
+    return showing;
+  }
+
+  return {
+    ...showing,
+    city: cityForCinema(showing.cinema),
+  };
+}
+
+async function scrapeSource(name, load) {
+  try {
+    return {
+      name,
+      status: "ok",
+      showings: await load(),
+    };
+  } catch (error) {
+    console.error(`${name} scraper failed`, error);
+
+    return {
+      name,
+      status: "error",
+      error: error.message,
+      showings: [],
+    };
+  }
+}
+
 app.use(cors());
 
 app.get("/api/health", (req, res) => {
@@ -53,32 +84,36 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached(
-      `showings:all:${dateKey}`,
+      `showings:v2:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
-        const [apolloShowings, artisShowings, cinamonShowings, soprusShowings, viimsiShowings] = await Promise.all([
-          getApolloRegionalSchedule(apolloDateFromKey(dateKey)),
-          getArtisSchedule(apolloDateFromKey(dateKey)),
-          getCinamonKosmosSchedule(dateKey),
-          getSoprusSchedule(dateKey),
-          getViimsiSchedule(apolloDateFromKey(dateKey)),
+        const sources = await Promise.all([
+          scrapeSource("apollo", () => getApolloRegionalSchedule(apolloDateFromKey(dateKey))),
+          scrapeSource("artis", () => getArtisSchedule(apolloDateFromKey(dateKey))),
+          scrapeSource("cinamon", () => getCinamonKosmosSchedule(dateKey)),
+          scrapeSource("soprus", () => getSoprusSchedule(dateKey)),
+          scrapeSource("viimsi", () => getViimsiSchedule(apolloDateFromKey(dateKey))),
         ]);
 
         const showings = onlySelectedDate(
-          [
-            ...apolloShowings,
-            ...artisShowings,
-            ...cinamonShowings,
-            ...soprusShowings,
-            ...viimsiShowings,
-          ],
+          sources.flatMap((source) => source.showings),
           dateKey,
         ).sort((left, right) => new Date(left.startsAt) - new Date(right.startsAt));
 
-        return enrichShowingsWithMovieMetadata(showings);
+        return {
+          showings: await enrichShowingsWithMovieMetadata(showings),
+          sources: sources.map(({ name, status, error, showings }) => ({
+            name,
+            status,
+            error,
+            count: showings.length,
+          })),
+        };
       },
       { refresh },
     );
+    const showings = (Array.isArray(value) ? value : value.showings).map(ensureShowingCity);
+    const sources = Array.isArray(value) ? [] : value.sources;
 
     res.json({
       fetchedAt: new Date().toISOString(),
@@ -89,8 +124,9 @@ app.get("/api/showings", async (req, res, next) => {
       metadata: {
         imdbRatings: process.env.OMDB_API_KEY ? "enabled" : "disabled",
       },
-      count: value.length,
-      showings: value,
+      sources,
+      count: showings.length,
+      showings,
     });
   } catch (error) {
     next(error);
