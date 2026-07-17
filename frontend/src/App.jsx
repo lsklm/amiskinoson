@@ -100,6 +100,10 @@ function formatSeats(showing) {
   return showing.availableSeats ?? 'Täpsustamisel'
 }
 
+function hasSeatInfo(showing) {
+  return Number.isFinite(showing.totalSeats) || Number.isFinite(showing.availableSeats)
+}
+
 function formatTitleSuffix(format) {
   if (!format || format === '2D') {
     return ''
@@ -557,18 +561,23 @@ function App() {
                   >
                     <Box>
                       <Text fontSize="sm">{showing.cinema}</Text>
-                      <Text color="gray.600" fontSize="sm" mt="0">
-                        {showing.hall || 'Täpsustamisel'} ({formatSeats(showing)})
-                      </Text>
-                    </Box>
-                    <Box>
-                      <Text fontSize="sm">Keel: {showing.language || 'Täpsustamisel'}</Text>
-                      {showing.subtitles?.length > 0 && (
+                      {(showing.hall || hasSeatInfo(showing)) && (
                         <Text color="gray.600" fontSize="sm" mt="0">
-                          Subtiitrid: {showing.subtitles.join(', ')}
+                          {showing.hall}
+                          {hasSeatInfo(showing) ? ` (${formatSeats(showing)})` : ''}
                         </Text>
                       )}
                     </Box>
+                    {(showing.language || showing.subtitles?.length > 0) && (
+                      <Box>
+                        {showing.language && <Text fontSize="sm">Keel: {showing.language}</Text>}
+                        {showing.subtitles?.length > 0 && (
+                          <Text color="gray.600" fontSize="sm" mt="0">
+                            Subtiitrid: {showing.subtitles.join(', ')}
+                          </Text>
+                        )}
+                      </Box>
+                    )}
                   </Grid>
                   <Box
                     alignItems="center"
