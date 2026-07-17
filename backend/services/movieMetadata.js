@@ -211,14 +211,19 @@ export async function enrichShowingsWithMovieMetadata(showings) {
     const metadata = metadataByTitle.get(cacheKey(metadataTitle(showing)));
 
     if (metadata && showing.title) {
-      metadataByShowingTitle.set(cacheKey(cleanTitle(showing.title)), metadata);
+      const titleKey = cacheKey(cleanTitle(showing.title));
+      const existing = metadataByShowingTitle.get(titleKey);
+
+      if (!existing || showing.provider === "apollo") {
+        metadataByShowingTitle.set(titleKey, metadata);
+      }
     }
   });
 
   return showings.map((showing) => {
     const metadata =
-      metadataByTitle.get(cacheKey(metadataTitle(showing))) ??
-      metadataByShowingTitle.get(cacheKey(cleanTitle(showing.title)));
+      metadataByShowingTitle.get(cacheKey(cleanTitle(showing.title))) ??
+      metadataByTitle.get(cacheKey(metadataTitle(showing)));
 
     if (!metadata) {
       return showing;

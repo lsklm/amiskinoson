@@ -9,7 +9,6 @@
 
 ## Product
 
-- Add grouped movie view: one movie row with expandable showtimes.
 - Add time-of-day filters: morning, day, evening, late.
 - Add sort options: time, IMDb rating, available seats, cinema.
 - Add filter for available seats.

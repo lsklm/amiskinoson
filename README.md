@@ -119,3 +119,8 @@ Current filters:
 - IMDb minimum rating
 
 Filter state is synced to the URL using Estonian query params such as `linn`, `otsi`, `keel`, `vanus`, and `hinne`.
+
+## Views
+
+- `Seansid`: one row per showing.
+- `Filmid`: one row per movie with expandable showtimes.

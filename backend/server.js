@@ -81,7 +81,7 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached(
-      `showings:v2:all:${dateKey}`,
+      `showings:v3:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
