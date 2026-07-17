@@ -81,19 +81,23 @@ npm run build
 
 The backend compiles TypeScript into `backend/dist/`. The frontend build runs `tsc -b` before Vite. Some legacy Chakra-heavy UI files are marked for gradual strict typing while the shared cinema utilities and backend build are TypeScript-enabled.
 
+From the repository root you can also run:
+
+```bash
+npm run install:all
+npm run build
+```
+
 ## Zone.ee Deployment
 
 The backend also serves the built frontend from `frontend/dist`, so Zone can proxy one Node process.
 
-Build both apps on the server:
+First deploy on the server:
 
 ```bash
-cd frontend
-npm install
-npm run build
-
-cd ../backend
-npm install
+git clone git@github-amiskinoson:lsklm/amiskinoson.git
+cd amiskinoson
+npm run install:all
 npm run build
 ```
 
@@ -111,7 +115,15 @@ In Zone control panel:
 
 - Set the domain or subdomain `mod_proxy backend port` to the same `PORT`.
 - Add a PM2 app under `Webhosting -> PM2 and Node.js`.
-- Point PM2 to the backend app start command/script so it runs `npm run start` from the `backend` directory.
+- Point PM2 to `pm2.json`.
+
+For later deployments:
+
+```bash
+npm run deploy:zone
+```
+
+The deploy script pulls the latest code, installs dependencies with `npm ci` when lockfiles are present, builds the frontend and backend, and reloads the PM2 app.
 
 After PM2 starts, the domain should serve the React app and `/api/*` from the same Node process.
 
