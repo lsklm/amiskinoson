@@ -1,0 +1,11 @@
+{
+    "apps": [
+      {
+        "name": "amiskinoson",
+        "cwd": "/data01/virt13244/domeenid/www.kuvaja.ee/amiskinoson/backend",
+        "script": "npm",
+        "args": "run start",
+        "interpreter": "none"
+      }
+    ]
+  }
