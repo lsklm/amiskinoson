@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Badge,
   Box,
@@ -22,7 +22,6 @@ import {
   Portal,
   Text,
 } from '@chakra-ui/react'
-import { useQuery } from '@tanstack/react-query'
 import { getShowings } from './api/cinemaApi'
 
 const dateFormatter = new Intl.DateTimeFormat('et-EE', {
@@ -36,6 +35,46 @@ const timeFormatter = new Intl.DateTimeFormat('et-EE', {
   minute: '2-digit',
 })
 const emptyShowings = []
+
+function getUrlFilters() {
+  const params = new URLSearchParams(window.location.search)
+  const pathDate = window.location.pathname.replace(/^\/+|\/+$/g, '')
+  const queryDate = params.get('date')
+  const date = pathDate === 'homme' || queryDate === 'tomorrow' ? 'tomorrow' : 'today'
+
+  return {
+    date,
+    search: params.get('otsi') ?? params.get('q') ?? '',
+    cinema: params.get('cinema') ?? 'all',
+    language: params.get('keel') ?? params.get('language') ?? 'all',
+    ageRating: params.get('vanus') ?? params.get('rating') ?? 'all',
+  }
+}
+
+function buildFilterUrl({ selectedDate, search, cinema, language, ageRating }) {
+  const params = new URLSearchParams()
+  const trimmedSearch = search.trim()
+  const path = selectedDate === 'tomorrow' ? '/homme' : '/'
+
+  if (trimmedSearch) {
+    params.set('otsi', trimmedSearch)
+  }
+
+  if (cinema !== 'all') {
+    params.set('cinema', cinema)
+  }
+
+  if (language !== 'all') {
+    params.set('keel', language)
+  }
+
+  if (ageRating !== 'all') {
+    params.set('vanus', ageRating)
+  }
+
+  const query = params.toString()
+  return `${path}${query ? `?${query}` : ''}${window.location.hash}`
+}
 
 function formatDate(value) {
   return dateFormatter.format(new Date(value))
@@ -67,6 +106,19 @@ function formatTitleSuffix(format) {
   }
 
   return ` (${format})`
+}
+
+function showingKey(showing) {
+  return [
+    showing.provider,
+    showing.showingId,
+    showing.startsAt,
+    showing.cinema,
+    showing.hall,
+    showing.title,
+  ]
+    .filter(Boolean)
+    .join(':')
 }
 
 function ClearIcon() {
@@ -116,16 +168,78 @@ function FilterSelect({ label, value, onChange, children }) {
 }
 
 function App() {
-  const [search, setSearch] = useState('')
-  const [cinema, setCinema] = useState('all')
-  const [language, setLanguage] = useState('all')
-  const [ageRating, setAgeRating] = useState('all')
+  const [selectedDate, setSelectedDate] = useState(() => getUrlFilters().date)
+  const [search, setSearch] = useState(() => getUrlFilters().search)
+  const [cinema, setCinema] = useState(() => getUrlFilters().cinema)
+  const [language, setLanguage] = useState(() => getUrlFilters().language)
+  const [ageRating, setAgeRating] = useState(() => getUrlFilters().ageRating)
   const [selectedImage, setSelectedImage] = useState(null)
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['showings'],
-    queryFn: getShowings,
-    staleTime: 60_000,
-  })
+  const [data, setData] = useState(null)
+  const [loadError, setLoadError] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isFetching, setIsFetching] = useState(false)
+  const requestIdRef = useRef(0)
+
+  const loadShowings = useCallback(async (date, options = {}) => {
+    const requestId = requestIdRef.current + 1
+    requestIdRef.current = requestId
+    setIsFetching(true)
+    setLoadError(null)
+
+    if (options.replaceImmediately) {
+      setIsLoading(true)
+    }
+
+    try {
+      const freshData = await getShowings({ date, refresh: true })
+
+      if (requestIdRef.current === requestId) {
+        setData(freshData)
+      }
+    } catch (error) {
+      if (requestIdRef.current === requestId) {
+        setLoadError(error)
+      }
+    } finally {
+      if (requestIdRef.current === requestId) {
+        setIsFetching(false)
+        setIsLoading(false)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      loadShowings(selectedDate, { replaceImmediately: true })
+    })
+  }, [loadShowings, selectedDate])
+
+  useEffect(() => {
+    const nextUrl = buildFilterUrl({ selectedDate, search, cinema, language, ageRating })
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
+
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl)
+    }
+  }, [ageRating, cinema, language, search, selectedDate])
+
+  useEffect(() => {
+    function handlePopState() {
+      const filters = getUrlFilters()
+
+      setSelectedDate(filters.date)
+      setSearch(filters.search)
+      setCinema(filters.cinema)
+      setLanguage(filters.language)
+      setAgeRating(filters.ageRating)
+    }
+
+    window.addEventListener('popstate', handlePopState)
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+    }
+  }, [])
 
   const showings = data?.showings ?? emptyShowings
   const cinemas = useMemo(
@@ -176,23 +290,12 @@ function App() {
               mb="1"
               textTransform="uppercase"
             >
-              Apollo kava
+              {selectedDate === 'tomorrow' ? 'Homne kinokava' : 'Tänane kinokava'}
             </Text>
             <Heading as="h1" fontSize={{ base: '34px', md: '42px' }} lineHeight="1.05">
-              Kinokavad
+              A mis kinos on?
             </Heading>
           </Box>
-          <Button
-            bg="#d73c2c"
-            color="white"
-            fontWeight="800"
-            minH="42px"
-            onClick={() => refetch()}
-            px="4"
-            _hover={{ bg: '#a5271f' }}
-          >
-            {isFetching ? 'Värskendan' : 'Värskenda'}
-          </Button>
         </Box>
 
         <Grid
@@ -202,9 +305,45 @@ function App() {
           mb="4"
           templateColumns={{
             base: 'repeat(2, minmax(0, 1fr))',
-            lg: 'minmax(280px, 2fr) repeat(3, minmax(150px, 1fr))',
+            lg: 'minmax(190px, 0.9fr) minmax(280px, 2fr) repeat(3, minmax(150px, 1fr))',
           }}
         >
+          <FieldRoot gap="1.5" gridColumn={{ base: '1 / -1', lg: 'auto' }} w="100%">
+            <FieldLabel color="gray.600" fontSize="xs" fontWeight="800" textTransform="uppercase">
+              Päev
+            </FieldLabel>
+            <Box
+              display="grid"
+              gap="2"
+              gridTemplateColumns="1fr 1fr"
+              minH="44px"
+              w="100%"
+            >
+              {[
+                ['today', 'Täna'],
+                ['tomorrow', 'Homme'],
+              ].map(([value, label]) => (
+                <Button
+                  bg={selectedDate === value ? '#d73c2c' : 'transparent'}
+                  borderColor={selectedDate === value ? '#d73c2c' : 'gray.300'}
+                  borderRadius="md"
+                  borderWidth="1px"
+                  color={selectedDate === value ? 'white' : 'gray.700'}
+                  fontWeight="800"
+                  h="44px"
+                  key={value}
+                  minW="0"
+                  disabled={isFetching}
+                  onClick={() => setSelectedDate(value)}
+                  px="2"
+                  variant="ghost"
+                  _hover={{ bg: selectedDate === value ? '#a5271f' : '#ece7df' }}
+                >
+                  {label}
+                </Button>
+              ))}
+            </Box>
+          </FieldRoot>
           <FieldRoot gap="1.5" w="100%">
             <FieldLabel color="gray.600" fontSize="xs" fontWeight="800" textTransform="uppercase">
               Otsing
@@ -285,10 +424,10 @@ function App() {
 
         {isLoading && (
           <Box bg="white" borderColor="gray.300" borderRadius="lg" borderWidth="1px" p="4">
-            Laadin Apollo seansse...
+            Laen seansse...
           </Box>
         )}
-        {isError && (
+        {loadError && (
           <Box
             bg="white"
             borderColor="red.200"
@@ -297,11 +436,12 @@ function App() {
             color="#a5271f"
             p="4"
           >
-            Seansside laadimine ebaõnnestus. {error?.response?.data?.message || error.message}
+            Seansside laadimine ebaõnnestus.{' '}
+            {loadError?.response?.data?.message || loadError.message}
           </Box>
         )}
 
-        {!isLoading && !isError && (
+        {!isLoading && !loadError && (
           <>
             <Box
               color="gray.600"
@@ -324,11 +464,11 @@ function App() {
                   borderColor="gray.300"
                   borderRadius="lg"
                   borderWidth="1px"
-                  key={`${showing.provider}-${showing.showingId}`}
+                  key={showingKey(showing)}
                   overflow="hidden"
                   templateColumns={{
                     base: '88px minmax(0, 1fr)',
-                    md: '220px minmax(0, 1fr) auto',
+                    md: 'minmax(300px, 36vw) minmax(0, 1fr) auto',
                     lg: '160px 88px minmax(220px, 1.35fr) minmax(280px, 1.65fr) auto',
                   }}
                   templateRows={{ md: 'auto auto', lg: 'auto' }}
@@ -339,8 +479,9 @@ function App() {
                     cursor="zoom-in"
                     gridColumn={{ base: '1 / -1', md: '1', lg: 'auto' }}
                     gridRow={{ md: '1 / 3', lg: 'auto' }}
-                    h={{ base: 'auto', md: '100%' }}
-                    minH={{ md: '180px', lg: '90px' }}
+                    aspectRatio={{ base: '16 / 9', md: '16 / 9', lg: 'auto' }}
+                    h={{ base: 'auto', md: '100%', lg: '100%' }}
+                    minH={{ lg: '90px' }}
                     onClick={() =>
                       setSelectedImage({
                         src: showing.largePosterUrl || showing.posterUrl || '/favicon.svg',
@@ -356,7 +497,7 @@ function App() {
                     <Image
                       alt=""
                       aspectRatio="16 / 9"
-                      h={{ base: 'auto', md: '100%' }}
+                      h={{ base: '100%', md: '100%', lg: '100%' }}
                       loading="lazy"
                       objectFit="cover"
                       src={showing.posterUrl || '/favicon.svg'}
@@ -494,7 +635,6 @@ function App() {
           }
         }}
         open={Boolean(selectedImage)}
-        size="cover"
       >
         <Portal>
           <DialogBackdrop bg="blackAlpha.800" />
@@ -502,14 +642,14 @@ function App() {
             alignItems="center"
             display="flex"
             justifyContent="center"
-            p={{ base: 3, md: 8 }}
+            p="0"
           >
             <DialogContent
               bg="black"
-              borderRadius="lg"
+              borderRadius={{ base: 0, md: 'lg' }}
               display="inline-block"
-              maxH="90vh"
-              maxW="96vw"
+              maxH={{ base: '100svh', md: '94vh', lg: '90vh' }}
+              maxW={{ base: '100vw', md: '94vw', lg: '96vw' }}
               overflow="hidden"
               p="0"
               w="auto"
@@ -551,8 +691,8 @@ function App() {
               <Image
                 alt=""
                 display="block"
-                maxH="90vh"
-                maxW="96vw"
+                maxH={{ base: '100svh', md: '94vh', lg: '90vh' }}
+                maxW={{ base: '100vw', md: '94vw', lg: '96vw' }}
                 objectFit="contain"
                 src={selectedImage?.src}
                 w="auto"
