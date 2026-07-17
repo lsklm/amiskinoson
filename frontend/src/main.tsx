@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ChakraProvider, createSystem, defaultConfig } from '@chakra-ui/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
-import App from './App.jsx'
+import App from './App'
 
 const queryClient = new QueryClient()
 const system = createSystem(defaultConfig, {
@@ -18,7 +18,13 @@ const system = createSystem(defaultConfig, {
   },
 })
 
-createRoot(document.getElementById('root')).render(
+const rootElement = document.getElementById('root')
+
+if (!rootElement) {
+  throw new Error('Root element not found')
+}
+
+createRoot(rootElement).render(
   <StrictMode>
     <ChakraProvider value={system}>
       <QueryClientProvider client={queryClient}>

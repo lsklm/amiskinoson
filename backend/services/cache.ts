@@ -1,7 +1,17 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const cache = new Map();
+interface CacheEntry<T = unknown> {
+  value: T;
+  expiresAt: number;
+  updatedAt?: number;
+}
+
+interface CacheOptions {
+  refresh?: boolean;
+}
+
+const cache = new Map<string, CacheEntry>();
 const cacheDirectory = path.join(process.cwd(), ".cache");
 const cacheFilePath = path.join(cacheDirectory, "schedule-cache.json");
 let cacheLoadPromise = null;
@@ -12,7 +22,7 @@ async function loadCache() {
     cacheLoadPromise = readFile(cacheFilePath, "utf8")
       .then((contents) => JSON.parse(contents))
       .then((entries) => {
-        Object.entries(entries).forEach(([key, entry]) => {
+        Object.entries(entries as Record<string, CacheEntry>).forEach(([key, entry]) => {
           if (entry && Number.isFinite(entry.expiresAt)) {
             cache.set(key, entry);
           }
@@ -45,14 +55,19 @@ async function saveCache() {
   return cacheSavePromise;
 }
 
-export async function getCached(key, ttlMs, load, options = {}) {
+export async function getCached<T>(
+  key: string,
+  ttlMs: number,
+  load: () => Promise<T>,
+  options: CacheOptions = {},
+): Promise<{ value: T; cache: "hit" | "miss" | "refresh"; updatedAt: number | null }> {
   await loadCache();
 
   const now = Date.now();
   const cached = cache.get(key);
 
   if (!options.refresh && cached && cached.expiresAt > now) {
-    return { value: cached.value, cache: "hit", updatedAt: cached.updatedAt ?? null };
+    return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null };
   }
 
   const value = await load();

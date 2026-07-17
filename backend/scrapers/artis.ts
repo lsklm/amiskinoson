@@ -3,18 +3,9 @@ import { normalizeAgeRating } from "./ageRating.js";
 import { cityForCinema } from "./city.js";
 import { normalizeLanguage, normalizeLanguageList } from "./language.js";
 
-const BASE_URL = "https://www.apollokino.ee";
-const APOLLO_TIMEZONE = "Europe/Tallinn";
-const APOLLO_THEATRE_AREA_IDS = [
-  "1004", // Tallinn, all Apollo cinemas
-  "1026", // Keila
-  "1015", // Tartu, all Apollo cinemas
-  "1002", // Pärnu
-  "1012", // Saaremaa
-  "1008", // Narva Astri
-  "1019", // Jõhvi
-  "1025", // Viljandi
-];
+const BASE_URL = "https://www.kino.ee";
+const ARTIS_THEATRE_AREA_ID = "1002";
+const ARTIS_TIMEZONE = "Europe/Tallinn";
 
 function absoluteUrl(value) {
   if (!value) return null;
@@ -71,9 +62,9 @@ function inferTotalSeats(availableSeats, occupiedPercent) {
   return Math.round(availableSeats / (1 - occupiedPercent / 100));
 }
 
-function todayForApollo() {
+function todayForArtis() {
   const parts = new Intl.DateTimeFormat("et-EE", {
-    timeZone: APOLLO_TIMEZONE,
+    timeZone: ARTIS_TIMEZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -83,12 +74,9 @@ function todayForApollo() {
   return `${values.day}.${values.month}.${values.year}`;
 }
 
-export async function getApolloSchedule(theatreAreaId = "1004", date = todayForApollo()) {
+export async function getArtisSchedule(date = todayForArtis()) {
   const url = new URL("/schedule", BASE_URL);
-
-  if (theatreAreaId) {
-    url.searchParams.set("theatreAreaID", theatreAreaId);
-  }
+  url.searchParams.set("theatreAreaID", ARTIS_THEATRE_AREA_ID);
 
   if (date) {
     url.searchParams.set("dt", date);
@@ -102,7 +90,7 @@ export async function getApolloSchedule(theatreAreaId = "1004", date = todayForA
   });
 
   if (!response.ok) {
-    throw new Error(`Apollo returned ${response.status} ${response.statusText}`);
+    throw new Error(`Artis returned ${response.status} ${response.statusText}`);
   }
 
   const html = await response.text();
@@ -120,7 +108,7 @@ export async function getApolloSchedule(theatreAreaId = "1004", date = todayForA
           card.find(".schedule-card__image img").attr("srcset"),
       );
       const trailerButton = card.find(".js-event-trailer-button");
-      const options = {};
+      const options: Record<string, { value: string; graphValue: number }> = {};
 
       card.find(".schedule-card__option").each((_, optionElement) => {
         const option = $(optionElement);
@@ -137,14 +125,15 @@ export async function getApolloSchedule(theatreAreaId = "1004", date = todayForA
 
       const cinema =
         card.find(".schedule-card__cinema--desktop").text().trim() ||
-        card.find(".schedule-card__cinema").first().text().trim();
+        card.find(".schedule-card__cinema").first().text().trim() ||
+        "Artis";
       const title = card.find(".schedule-card__title").text().trim();
       const startsAt = card.find(".schedule-card__time").attr("datetime") ?? null;
       const availableSeats = Number.parseInt(options["Vabu kohti"]?.value, 10) || null;
       const occupiedPercent = options["Vabu kohti"]?.graphValue;
 
       return {
-        provider: "apollo",
+        provider: "artis",
         eventId:
           trailerButton.attr("data-eventid") ?? extractId(eventUrl, /\/event\/(\d+)/),
         showingId: extractId(bookingUrl, /\/websales\/show\/(\d+)/),
@@ -175,29 +164,4 @@ export async function getApolloSchedule(theatreAreaId = "1004", date = todayForA
     })
     .get()
     .filter((showing) => showing.title && showing.startsAt);
-}
-
-export async function getApolloRegionalSchedule(date = todayForApollo()) {
-  const scheduleGroups = await Promise.all(
-    APOLLO_THEATRE_AREA_IDS.map((theatreAreaId) => getApolloSchedule(theatreAreaId, date)),
-  );
-  const showings = scheduleGroups.flat();
-  const seen = new Set();
-
-  return showings.filter((showing) => {
-    const key = showing.showingId ?? [
-      showing.provider,
-      showing.eventId,
-      showing.startsAt,
-      showing.cinema,
-      showing.hall,
-    ].join(":");
-
-    if (seen.has(key)) {
-      return false;
-    }
-
-    seen.add(key);
-    return true;
-  });
 }

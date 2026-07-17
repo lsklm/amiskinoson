@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { getApolloRegionalSchedule } from "./scrapers/apollo.js";
 import { getArtisSchedule } from "./scrapers/artis.js";
 import { cityForCinema } from "./scrapers/city.js";
@@ -11,8 +13,23 @@ import { enrichShowingsWithMovieMetadata } from "./services/movieMetadata.js";
 
 const app = express();
 const port = process.env.PORT ?? 3000;
+const host = process.env.HOST;
 const scheduleTtlMs = 60 * 60 * 1000;
 const appTimeZone = "Europe/Tallinn";
+const currentFilePath = fileURLToPath(import.meta.url);
+const currentDirectory = path.dirname(currentFilePath);
+const frontendDistDirectory = path.resolve(currentDirectory, "../../frontend/dist");
+const frontendIndexPath = path.join(frontendDistDirectory, "index.html");
+
+interface SchedulePayload {
+  showings: any[];
+  sources: Array<{
+    name: string;
+    status: string;
+    error?: string;
+    count: number;
+  }>;
+}
 
 function dateKeyInTallinn(value = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -80,8 +97,8 @@ app.get("/api/showings", async (req, res, next) => {
     const requestedDate = req.query.date?.toString() === "tomorrow" ? "tomorrow" : "today";
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
-    const { value, cache, updatedAt } = await getCached(
-      `showings:v3:all:${dateKey}`,
+    const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
+      `showings:v4:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
@@ -95,7 +112,7 @@ app.get("/api/showings", async (req, res, next) => {
         const showings = onlySelectedDate(
           sources.flatMap((source) => source.showings),
           dateKey,
-        ).sort((left, right) => new Date(left.startsAt) - new Date(right.startsAt));
+        ).sort((left, right) => new Date(left.startsAt).getTime() - new Date(right.startsAt).getTime());
 
         return {
           showings: await enrichShowingsWithMovieMetadata(showings),
@@ -130,6 +147,12 @@ app.get("/api/showings", async (req, res, next) => {
   }
 });
 
+app.use(express.static(frontendDistDirectory));
+
+app.get(/^(?!\/api(?:\/|$)).*/, (req, res) => {
+  res.sendFile(frontendIndexPath);
+});
+
 app.use((error, req, res, next) => {
   console.error(error);
   res.status(502).json({
@@ -138,6 +161,6 @@ app.use((error, req, res, next) => {
   });
 });
 
-app.listen(port, () => {
-  console.log(`Server running on http://localhost:${port}`);
+app.listen(Number(port), host, () => {
+  console.log(`Server running on ${host ?? "0.0.0.0"}:${port}`);
 });

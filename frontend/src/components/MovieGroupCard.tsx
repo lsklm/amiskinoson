@@ -1,0 +1,306 @@
+// @ts-nocheck
+import { Badge, Box, Button, Grid, Heading, Image, Link, Text } from '@chakra-ui/react'
+import { ImdbRatingInline } from './ImdbRatingInline'
+import {
+  formatDate,
+  formatSeats,
+  formatShowingCount,
+  formatTime,
+  formatTitleSuffix,
+  hasSeatInfo,
+  inlineFilterStyles,
+  metadataFilterStyles,
+  normalizeAgeRatingFilter,
+  showingKey,
+} from '../utils/cinema'
+
+export function MovieGroupCard({
+  group,
+  isExpanded,
+  onAgeRating,
+  onCinema,
+  onImageSelect,
+  onSearch,
+  onToggle,
+}) {
+  const movie = group.movie
+
+  return (
+    <Box
+      as="article"
+      bg="white"
+      borderColor="gray.300"
+      borderRadius="lg"
+      borderWidth="1px"
+      overflow="hidden"
+    >
+      <Grid
+        alignItems="stretch"
+        templateColumns={{
+          base: '1fr',
+          md: '220px minmax(0, 1fr)',
+          lg: '180px minmax(0, 1fr) 250px',
+        }}
+      >
+        <Box
+          aspectRatio="16 / 9"
+          gridColumn={{ md: '1', lg: 'auto' }}
+          gridRow={{ md: '1 / span 2', lg: 'auto' }}
+          overflow="hidden"
+          position="relative"
+          w="100%"
+        >
+          <Box
+            aria-label={`Ava suurem pilt: ${movie.title}`}
+            as="button"
+            cursor="zoom-in"
+            h="100%"
+            onClick={() =>
+              onImageSelect({
+                src: movie.largePosterUrl || movie.posterUrl || '/favicon.svg',
+                title: movie.title,
+                originalTitle: movie.originalTitle,
+              })
+            }
+            type="button"
+            w="100%"
+            _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '-3px' }}
+          >
+            <Box as="picture" display="block" h="100%" w="100%">
+              {movie.largePosterUrl && (
+                <source media="(max-width: 54.999em)" srcSet={movie.largePosterUrl} />
+              )}
+              <Image
+                alt=""
+                h="100%"
+                loading="lazy"
+                objectFit="cover"
+                src={movie.posterUrl || movie.largePosterUrl || '/favicon.svg'}
+                transition="transform 0.16s ease"
+                w="100%"
+                _hover={{ transform: 'scale(1.03)' }}
+              />
+            </Box>
+          </Box>
+          {movie.trailerUrl && (
+            <Link
+              alignItems="center"
+              aria-label={`Vaata treilerit: ${movie.title}`}
+              bg="blackAlpha.700"
+              borderRadius="full"
+              bottom="2"
+              color="white"
+              display="flex"
+              fontSize="md"
+              fontWeight="900"
+              h="38px"
+              href={movie.trailerUrl}
+              justifyContent="center"
+              position="absolute"
+              right="2"
+              target="_blank"
+              textDecoration="none"
+              w="38px"
+              zIndex="1"
+              _hover={{ bg: '#0f9f6e', color: 'white', textDecoration: 'none' }}
+            >
+              ▶
+            </Link>
+          )}
+        </Box>
+
+        <Box alignSelf="center" gridColumn={{ md: '2', lg: 'auto' }} minW="0" p={{ base: 5, md: 6 }}>
+          <Grid
+            alignItems="center"
+            gap={{ base: 3, md: 5 }}
+            templateColumns={{
+              base: 'minmax(0, 1.35fr) minmax(92px, 0.65fr) minmax(88px, 0.75fr)',
+              md: 'minmax(0, 1.5fr) minmax(120px, 0.65fr) minmax(130px, 0.8fr)',
+            }}
+          >
+            <Box minW="0">
+              <Heading as="h2" fontSize="lg" lineHeight="1.18">
+                <Box
+                  aria-label={`Filtreeri filmi järgi: ${movie.title}`}
+                  as="button"
+                  onClick={() => onSearch(movie.title)}
+                  type="button"
+                  {...inlineFilterStyles()}
+                >
+                  {movie.title}
+                </Box>
+                {formatTitleSuffix(movie.format)}
+                <Box as="span" display="inline-block" w="2.5" />
+                <ImdbRatingInline rating={movie.imdbRating} url={movie.imdbUrl} />
+              </Heading>
+              {movie.originalTitle && (
+                <Text color="gray.600" fontSize="sm" mt="0.5">
+                  {movie.originalTitle}
+                </Text>
+              )}
+            </Box>
+            <Box color="gray.600" fontSize="sm" lineHeight="1.35" minW="0" textAlign="right">
+              <Text>
+                {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
+              </Text>
+            </Box>
+            <Text
+              color="gray.600"
+              fontSize="sm"
+              lineHeight="1.35"
+              minW="0"
+              overflowWrap="anywhere"
+              textAlign="right"
+            >
+              {group.languages.length > 0 ? `Keel: ${group.languages.join(', ')}` : ''}
+            </Text>
+          </Grid>
+        </Box>
+
+        <Box
+          alignItems="center"
+          alignSelf="center"
+          columnGap={{ base: 3, md: 3, lg: 6 }}
+          display="grid"
+          gridColumn={{ md: '2', lg: 'auto' }}
+          gridTemplateColumns={{ base: 'auto 1fr', md: 'auto 1fr', lg: 'auto auto' }}
+          justifyItems={{ base: 'stretch', md: 'stretch', lg: 'end' }}
+          p={{ base: 5, md: 6 }}
+          pt={{ base: 0, md: 0, lg: 6 }}
+          rowGap="3"
+        >
+          {movie.ageRating && (
+            <Badge
+              as="button"
+              borderColor="#087553"
+              borderRadius="full"
+              borderWidth="1px"
+              color="#087553"
+              cursor="pointer"
+              display="inline-flex"
+              fontSize="xs"
+              fontWeight="800"
+              justifySelf={{ base: 'start', md: 'start', lg: 'start' }}
+              onClick={() => onAgeRating(normalizeAgeRatingFilter(movie.ageRating))}
+              px="1.5"
+              py="0.5"
+              type="button"
+              variant="outline"
+              whiteSpace="nowrap"
+              _hover={{ bg: '#f5fbf8', borderColor: '#087553' }}
+            >
+              {movie.ageRating}
+            </Badge>
+          )}
+          <Button
+            bg={isExpanded ? '#0d9488' : '#0f9f6e'}
+            borderRadius="12px"
+            color="white"
+            fontWeight="800"
+            gridColumn={{ base: movie.ageRating ? '2' : '1 / -1', md: movie.ageRating ? '2' : '1 / -1', lg: '2' }}
+            justifySelf="end"
+            onClick={onToggle}
+            px="3.5"
+            _hover={{ bg: isExpanded ? '#0f766e' : '#087553' }}
+          >
+            {isExpanded ? 'Peida seansid' : 'Näita seansse'}
+          </Button>
+        </Box>
+      </Grid>
+
+      {isExpanded && (
+        <Box borderTopColor="gray.200" borderTopWidth="1px" p={{ base: 4, md: 5 }}>
+          <Grid gap="2">
+            {group.showings.map((showing) => (
+              <Grid
+                alignItems="center"
+                bg="#f4fffb"
+                borderColor="gray.200"
+                borderRadius="12px"
+                borderWidth="1px"
+                gap="3"
+                key={showingKey(showing)}
+                p="3"
+                templateColumns={{
+                  base: '74px minmax(0, 1fr) auto',
+                  md: '82px minmax(180px, 1.2fr) minmax(180px, 1fr) auto',
+                  lg: '82px minmax(180px, 1.2fr) minmax(110px, 0.55fr) minmax(190px, 1fr) auto',
+                }}
+              >
+                <Box as="time" dateTime={showing.startsAt}>
+                  <Text as="strong" fontSize="lg" lineHeight="1">
+                    {formatTime(showing.startsAt)}
+                  </Text>
+                  <Text color="gray.600" fontSize="xs">
+                    {formatDate(showing.startsAt)}
+                  </Text>
+                </Box>
+                <Box minW="0">
+                  <Text fontSize="sm">
+                    <Box
+                      aria-label={`Filtreeri kino järgi: ${showing.cinema}`}
+                      as="button"
+                      onClick={() => onCinema(showing.cinema)}
+                      type="button"
+                      {...metadataFilterStyles}
+                    >
+                      {showing.cinema}
+                    </Box>
+                  </Text>
+                  {(showing.hall || hasSeatInfo(showing)) && (
+                    <Text color="gray.600" fontSize="sm">
+                      {showing.hall}
+                      {hasSeatInfo(showing) ? ` (${formatSeats(showing)})` : ''}
+                    </Text>
+                  )}
+                  <Box display={{ base: 'block', md: 'none' }} mt="1">
+                    {showing.language && (
+                      <Text color="gray.600" fontSize="sm">
+                        Keel: {showing.language}
+                      </Text>
+                    )}
+                    {showing.subtitles?.length > 0 && (
+                      <Text color="gray.600" fontSize="sm">
+                        Subtiitrid: {showing.subtitles.join(', ')}
+                      </Text>
+                    )}
+                  </Box>
+                </Box>
+                <Box display={{ base: 'none', md: 'block' }} minW="0">
+                  {showing.language && <Text fontSize="sm">Keel: {showing.language}</Text>}
+                  {showing.subtitles?.length > 0 && (
+                    <Text color="gray.600" display={{ lg: 'none' }} fontSize="sm" whiteSpace="nowrap">
+                      Subtiitrid: {showing.subtitles.join(', ')}
+                    </Text>
+                  )}
+                </Box>
+                <Box display={{ base: 'none', lg: 'block' }} minW="0">
+                  {showing.subtitles?.length > 0 && (
+                    <Text color="gray.600" fontSize="sm" whiteSpace="nowrap">
+                      Subtiitrid: {showing.subtitles.join(', ')}
+                    </Text>
+                  )}
+                </Box>
+                <Button
+                  asChild
+                  bg="#0f9f6e"
+                  borderRadius="12px"
+                  color="white"
+                  fontWeight="800"
+                  justifySelf="end"
+                  minH="36px"
+                  px="3"
+                  _hover={{ bg: '#087553' }}
+                >
+                  <Link href={showing.bookingUrl} target="_blank">
+                    Osta pilet
+                  </Link>
+                </Button>
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+      )}
+    </Box>
+  )
+}

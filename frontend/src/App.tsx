@@ -1,0 +1,473 @@
+// @ts-nocheck
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Box,
+  Button,
+  Heading,
+  Text,
+} from '@chakra-ui/react'
+import { getShowings } from './api/cinemaApi'
+import { FilterControls } from './components/FilterControls'
+import { ImageLightbox } from './components/ImageLightbox'
+import { MovieGroupCard } from './components/MovieGroupCard'
+import { ShowingCard } from './components/ShowingCard'
+import {
+  buildFilterUrl,
+  defaultCity,
+  emptyShowings,
+  formatCacheTime,
+  formatShowingCount,
+  getUrlFilters,
+  movieKey,
+  normalizeAgeRatingFilter,
+  normalizeImdbRatingFilter,
+  normalizeLanguageFilter,
+  showingKey,
+  sortedUnique,
+} from './utils/cinema'
+
+function matchesSelectedCity(showingCity, selectedCity) {
+  if (selectedCity === 'all') {
+    return true
+  }
+
+  if (selectedCity === defaultCity) {
+    return showingCity === defaultCity || showingCity === 'Viimsi'
+  }
+
+  return showingCity === selectedCity
+}
+
+function App() {
+  const [selectedDate, setSelectedDate] = useState(() => getUrlFilters().date)
+  const [search, setSearch] = useState(() => getUrlFilters().search)
+  const [city, setCity] = useState(() => getUrlFilters().city)
+  const [cinema, setCinema] = useState(() => getUrlFilters().cinema)
+  const [language, setLanguage] = useState(() => normalizeLanguageFilter(getUrlFilters().language))
+  const [ageRating, setAgeRating] = useState(() => normalizeAgeRatingFilter(getUrlFilters().ageRating))
+  const [imdbRating, setImdbRating] = useState(() => normalizeImdbRatingFilter(getUrlFilters().imdbRating))
+  const [viewMode, setViewMode] = useState('showings')
+  const [expandedMovieKeys, setExpandedMovieKeys] = useState(() => new Set())
+  const [selectedImage, setSelectedImage] = useState(null)
+  const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
+  const [data, setData] = useState(null)
+  const [loadError, setLoadError] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isFetching, setIsFetching] = useState(false)
+  const requestIdRef = useRef(0)
+
+  const loadShowings = useCallback(async (date, options = {}) => {
+    const requestId = requestIdRef.current + 1
+    requestIdRef.current = requestId
+    setIsFetching(true)
+    setLoadError(null)
+
+    if (options.replaceImmediately) {
+      setIsLoading(true)
+    }
+
+    try {
+      const freshData = await getShowings({ date })
+
+      if (requestIdRef.current === requestId) {
+        setData(freshData)
+      }
+    } catch (error) {
+      if (requestIdRef.current === requestId) {
+        setLoadError(error)
+      }
+    } finally {
+      if (requestIdRef.current === requestId) {
+        setIsFetching(false)
+        setIsLoading(false)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      loadShowings(selectedDate, { replaceImmediately: true })
+    })
+  }, [loadShowings, selectedDate])
+
+  useEffect(() => {
+    const nextUrl = buildFilterUrl({ selectedDate, search, city, cinema, language, ageRating, imdbRating })
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
+
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl)
+    }
+  }, [ageRating, cinema, city, imdbRating, language, search, selectedDate])
+
+  useEffect(() => {
+    function handlePopState() {
+      const filters = getUrlFilters()
+
+      setSelectedDate(filters.date)
+      setSearch(filters.search)
+      setCity(filters.city)
+      setCinema(filters.cinema)
+      setLanguage(normalizeLanguageFilter(filters.language))
+      setAgeRating(normalizeAgeRatingFilter(filters.ageRating))
+      setImdbRating(normalizeImdbRatingFilter(filters.imdbRating))
+    }
+
+    window.addEventListener('popstate', handlePopState)
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+    }
+  }, [])
+
+  const showings = data?.showings ?? emptyShowings
+  const ageRatingByMovieKey = useMemo(() => {
+    const ratings = new Map()
+
+    showings.forEach((showing) => {
+      const normalizedRating = normalizeAgeRatingFilter(showing.ageRating)
+
+      if (!normalizedRating || normalizedRating === 'all') {
+        return
+      }
+
+      const key = movieKey(showing)
+      const existing = ratings.get(key)
+
+      if (!existing || showing.provider === 'apollo') {
+        ratings.set(key, normalizedRating)
+      }
+    })
+
+    return ratings
+  }, [showings])
+  const showingsWithFallbackAgeRatings = useMemo(
+    () =>
+      showings.map((showing) => {
+        if (showing.ageRating) {
+          return showing
+        }
+
+        const fallbackAgeRating = ageRatingByMovieKey.get(movieKey(showing))
+
+        return fallbackAgeRating ? { ...showing, ageRating: fallbackAgeRating } : showing
+      }),
+    [ageRatingByMovieKey, showings],
+  )
+  const cities = useMemo(
+    () => sortedUnique(showings.map((showing) => showing.city)),
+    [showings],
+  )
+  const cinemas = useMemo(
+    () =>
+      sortedUnique(
+        showings
+          .filter((showing) => matchesSelectedCity(showing.city, city))
+          .map((showing) => showing.cinema),
+      ),
+    [city, showings],
+  )
+  const languages = useMemo(
+    () => sortedUnique(showings.map((showing) => showing.language)),
+    [showings],
+  )
+  const ageRatings = useMemo(
+    () => sortedUnique(showingsWithFallbackAgeRatings.map((showing) => showing.ageRating)),
+    [showingsWithFallbackAgeRatings],
+  )
+
+  useEffect(() => {
+    if (cinema !== 'all' && cinemas.length > 0 && !cinemas.includes(cinema)) {
+      setCinema('all')
+    }
+  }, [cinema, cinemas])
+
+  const hasActiveFilters =
+    selectedDate !== 'today' ||
+    search.trim() ||
+    city !== defaultCity ||
+    cinema !== 'all' ||
+    language !== 'all' ||
+    ageRating !== 'all' ||
+    imdbRating !== 'all'
+  function clearFilters() {
+    setSelectedDate('today')
+    setSearch('')
+    setCity(defaultCity)
+    setCinema('all')
+    setLanguage('all')
+    setAgeRating('all')
+    setImdbRating('all')
+  }
+
+  const filteredShowings = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase()
+    const minimumImdbRating = Number.parseFloat(imdbRating)
+
+    return showingsWithFallbackAgeRatings.filter((showing) => {
+      const matchesCity = matchesSelectedCity(showing.city, city)
+      const matchesCinema = cinema === 'all' || showing.cinema === cinema
+      const matchesLanguage =
+        language === 'all' || showing.language?.toLocaleLowerCase('et-EE') === language
+      const matchesAgeRating =
+        ageRating === 'all' || normalizeAgeRatingFilter(showing.ageRating) === ageRating
+      const showingImdbRating = Number.parseFloat(showing.imdbRating)
+      const matchesImdbRating =
+        imdbRating === 'all' ||
+        (Number.isFinite(showingImdbRating) && showingImdbRating >= minimumImdbRating)
+      const matchesSearch =
+        !normalizedSearch ||
+        showing.title.toLowerCase().includes(normalizedSearch) ||
+        showing.originalTitle?.toLowerCase().includes(normalizedSearch)
+
+      return (
+        matchesCity &&
+        matchesCinema &&
+        matchesLanguage &&
+        matchesAgeRating &&
+        matchesImdbRating &&
+        matchesSearch
+      )
+    })
+  }, [ageRating, cinema, city, imdbRating, language, search, showingsWithFallbackAgeRatings])
+
+  const groupedMovies = useMemo(() => {
+    const groups = new Map()
+
+    filteredShowings.forEach((showing) => {
+      const key = movieKey(showing)
+      const existing = groups.get(key)
+
+      if (existing) {
+        existing.showings.push(showing)
+      } else {
+        groups.set(key, {
+          key,
+          movie: showing,
+          showings: [showing],
+        })
+      }
+    })
+
+    return [...groups.values()]
+      .map((group) => {
+        const sortedShowings = group.showings.sort((left, right) => new Date(left.startsAt) - new Date(right.startsAt))
+        const apolloShowing = sortedShowings.find((showing) => showing.provider === 'apollo')
+
+        return {
+          ...group,
+          movie: apolloShowing ?? sortedShowings[0],
+          showings: sortedShowings,
+          cinemas: sortedUnique(group.showings.map((showing) => showing.cinema)),
+          languages: sortedUnique(group.showings.map((showing) => showing.language)),
+        }
+      })
+      .sort((left, right) => new Date(left.showings[0].startsAt) - new Date(right.showings[0].startsAt))
+  }, [filteredShowings])
+
+  const preferredMovieMetadata = useMemo(() => {
+    const metadata = new Map()
+
+    filteredShowings.forEach((showing) => {
+      if (showing.provider !== 'apollo') {
+        return
+      }
+
+      metadata.set(movieKey(showing), {
+        title: showing.title,
+        originalTitle: showing.originalTitle,
+        imdbRating: showing.imdbRating,
+        imdbUrl: showing.imdbUrl,
+        posterUrl: showing.posterUrl,
+        largePosterUrl: showing.largePosterUrl,
+        trailerUrl: showing.trailerUrl,
+      })
+    })
+
+    return metadata
+  }, [filteredShowings])
+
+  function toggleMovieGroup(key) {
+    setExpandedMovieKeys((current) => {
+      const next = new Set(current)
+
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+
+      return next
+    })
+  }
+
+  return (
+    <Box as="main" bg="#f5fbf8" color="gray.900" minH="100vh" py={{ base: 5, md: 8 }}>
+      <Box maxW="1180px" mx="auto" px={{ base: 2.5, md: 4 }}>
+        <Box
+          alignItems="center"
+          display="flex"
+          flexDirection="row"
+          gap="5"
+          justifyContent="space-between"
+          pb="6"
+        >
+          <Box minW="0">
+            <Text
+              color="#087553"
+              fontSize="xs"
+              fontWeight="800"
+              letterSpacing="0.08em"
+              mb="1"
+              textTransform="uppercase"
+            >
+              {selectedDate === 'tomorrow' ? 'Homne kinokava' : 'Tänane kinokava'}
+            </Text>
+            <Heading as="h1" fontSize={{ base: '34px', md: '42px' }} lineHeight="1.05">
+              A mis kinos on?
+            </Heading>
+          </Box>
+          <Box
+            alignItems="center"
+            aria-label="Põhimenüü"
+            display="flex"
+            gap="1.5"
+            justifyContent="flex-end"
+          >
+            {[
+              ['showings', 'Seansid'],
+              ['movies', 'Filmid'],
+            ].map(([value, label]) => (
+              <Button
+                bg={viewMode === value ? '#0d9488' : 'white'}
+                borderColor={viewMode === value ? '#0d9488' : 'gray.300'}
+                borderRadius="12px"
+                borderWidth="1px"
+                color={viewMode === value ? 'white' : 'gray.700'}
+                fontSize={{ base: 'sm', md: 'md' }}
+                fontWeight="800"
+                h={{ base: '38px', md: '42px' }}
+                key={value}
+                onClick={() => setViewMode(value)}
+                px={{ base: 3, md: 4 }}
+                variant="ghost"
+                _hover={{ bg: viewMode === value ? '#0f766e' : '#e7f6f1' }}
+              >
+                {label}
+              </Button>
+            ))}
+          </Box>
+        </Box>
+
+        <FilterControls
+          ageRating={ageRating}
+          ageRatings={ageRatings}
+          cinema={cinema}
+          cinemas={cinemas}
+          cities={cities}
+          city={city}
+          clearFilters={clearFilters}
+          hasActiveFilters={hasActiveFilters}
+          imdbRating={imdbRating}
+          isFetching={isFetching}
+          isFilterDialogOpen={isFilterDialogOpen}
+          language={language}
+          languages={languages}
+          search={search}
+          selectedDate={selectedDate}
+          setAgeRating={setAgeRating}
+          setCinema={setCinema}
+          setCity={setCity}
+          setImdbRating={setImdbRating}
+          setIsFilterDialogOpen={setIsFilterDialogOpen}
+          setLanguage={setLanguage}
+          setSearch={setSearch}
+          setSelectedDate={setSelectedDate}
+        />
+
+        {isLoading && (
+          <Box bg="white" borderColor="gray.300" borderRadius="lg" borderWidth="1px" p="4">
+            Laen seansse...
+          </Box>
+        )}
+        {loadError && (
+          <Box
+            bg="white"
+            borderColor="teal.200"
+            borderRadius="lg"
+            borderWidth="1px"
+            color="#087553"
+            p="4"
+          >
+            Seansside laadimine ebaõnnestus.{' '}
+            {loadError?.response?.data?.message || loadError.message}
+          </Box>
+        )}
+
+        {!isLoading && !loadError && (
+          <>
+            <Box
+              alignItems="center"
+              color="gray.600"
+              display="flex"
+              flexDirection="row"
+              fontSize="sm"
+              gap="3"
+              justifyContent="space-between"
+              mb="3.5"
+            >
+              <Text>
+                {viewMode === 'movies'
+                  ? `${groupedMovies.length} filmi, ${formatShowingCount(filteredShowings.length)}`
+                  : formatShowingCount(filteredShowings.length)}
+              </Text>
+              <Text textAlign="right">Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}</Text>
+            </Box>
+            {viewMode === 'showings' ? (
+            <Box aria-label="Seansid" as="section" display="flex" flexDirection="column" gap="2.5">
+              {filteredShowings.map((showing) => {
+                const preferredMetadata = preferredMovieMetadata.get(movieKey(showing))
+
+                return (
+                  <ShowingCard
+                    key={showingKey(showing)}
+                    onAgeRating={setAgeRating}
+                    onCinema={setCinema}
+                    onImageSelect={setSelectedImage}
+                    onLanguage={setLanguage}
+                    onSearch={setSearch}
+                    preferredMetadata={preferredMetadata}
+                    showing={showing}
+                  />
+                )
+              })}
+            </Box>
+            ) : (
+              <Box aria-label="Filmid" as="section" display="flex" flexDirection="column" gap="2.5">
+                {groupedMovies.map((group) => {
+                  const isExpanded = expandedMovieKeys.has(group.key)
+
+                  return (
+                    <MovieGroupCard
+                      group={group}
+                      isExpanded={isExpanded}
+                      key={group.key}
+                      onAgeRating={setAgeRating}
+                      onCinema={setCinema}
+                      onImageSelect={setSelectedImage}
+                      onSearch={setSearch}
+                      onToggle={() => toggleMovieGroup(group.key)}
+                    />
+                  )
+                })}
+              </Box>
+            )}
+          </>
+        )}
+      </Box>
+
+      <ImageLightbox image={selectedImage} onClose={() => setSelectedImage(null)} />
+    </Box>
+  )
+}
+
+export default App

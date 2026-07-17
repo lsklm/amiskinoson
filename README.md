@@ -10,12 +10,12 @@ The app collects current schedules from:
 - Kino Sõprus
 - Viimsi Kino
 
-It normalizes showings into one list with title, time, city, cinema, hall, language, subtitles, age rating, seats, poster, trailer, ticket link, and optional IMDb rating.
+It normalizes showings into one list with title, time, city, cinema, hall, language, subtitles, age rating, seats, poster, trailer, ticket link, and optional IMDb rating. Missing language is treated as English/foreign, and age ratings are normalized so variants like `MS12` and `MS-12` behave as one value.
 
 ## Stack
 
-- Frontend: React, Vite, Chakra UI
-- Backend: Node.js, Express, Cheerio
+- Frontend: React, Vite, TypeScript, Chakra UI
+- Backend: Node.js, Express, TypeScript, Cheerio
 - Metadata: OMDb API for IMDb ratings
 - Caching: local JSON files under `backend/.cache/`
 
@@ -62,6 +62,58 @@ npm run dev
 ```
 
 The frontend proxies `/api` requests to the backend.
+
+## Build
+
+Backend:
+
+```bash
+cd backend
+npm run build
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm run build
+```
+
+The backend compiles TypeScript into `backend/dist/`. The frontend build runs `tsc -b` before Vite. Some legacy Chakra-heavy UI files are marked for gradual strict typing while the shared cinema utilities and backend build are TypeScript-enabled.
+
+## Zone.ee Deployment
+
+The backend also serves the built frontend from `frontend/dist`, so Zone can proxy one Node process.
+
+Build both apps on the server:
+
+```bash
+cd frontend
+npm install
+npm run build
+
+cd ../backend
+npm install
+npm run build
+```
+
+Create `backend/.env`:
+
+```env
+OMDB_API_KEY=your_omdb_key_here
+PORT=8080
+HOST=your_zone_loopback_ip
+```
+
+Find the loopback IP in Zone control panel under `Webhosting -> System information -> Loopback IP`.
+
+In Zone control panel:
+
+- Set the domain or subdomain `mod_proxy backend port` to the same `PORT`.
+- Add a PM2 app under `Webhosting -> PM2 and Node.js`.
+- Point PM2 to the backend app start command/script so it runs `npm run start` from the `backend` directory.
+
+After PM2 starts, the domain should serve the React app and `/api/*` from the same Node process.
 
 ## API
 
@@ -118,9 +170,19 @@ Current filters:
 - Age rating
 - IMDb minimum rating
 
-Filter state is synced to the URL using Estonian query params such as `linn`, `otsi`, `keel`, `vanus`, and `hinne`.
+Filter state is synced to the URL using Estonian query params such as `linn`, `otsi`, `keel`, `vanus`, and `hinne`. The today view uses `/`; tomorrow uses `/homme`.
 
 ## Views
 
 - `Seansid`: one row per showing.
 - `Filmid`: one row per movie with expandable showtimes.
+
+The movie view groups equivalent showings together, treats empty format and `2D` as the same movie, prefers Apollo metadata/images for the same film when available, and fills missing age ratings from other cinemas showing the same movie. On small screens the cards use the larger image URL; medium and large screens use thumbnails for denser layouts.
+
+## UI Notes
+
+- Main UI text is Estonian.
+- The default city filter is `Tallinn`.
+- Cards use a green/cyan palette.
+- Movie titles, cinema names, languages, and age rating badges are clickable filter shortcuts.
+- Trailer links are shown as play buttons over thumbnails when available.

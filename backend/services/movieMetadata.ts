@@ -1,7 +1,26 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const metadataCache = new Map();
+interface MetadataValue {
+  imdbId: string | null;
+  imdbRating: number;
+  imdbUrl: string | null;
+}
+
+interface MetadataCacheEntry {
+  value: MetadataValue | null;
+  expiresAt: number;
+  updatedAt?: number;
+}
+
+interface OmdbData {
+  Response?: string;
+  imdbRating?: string;
+  imdbID?: string;
+  Search?: Array<{ Title?: string; imdbID?: string }>;
+}
+
+const metadataCache = new Map<string, MetadataCacheEntry>();
 const cacheTtlMs = 12 * 60 * 60 * 1000;
 const cacheDirectory = path.join(process.cwd(), ".cache");
 const cacheFilePath = path.join(cacheDirectory, "imdb-metadata.json");
@@ -13,7 +32,7 @@ async function loadCache() {
     cacheLoadPromise = readFile(cacheFilePath, "utf8")
       .then((contents) => JSON.parse(contents))
       .then((entries) => {
-        Object.entries(entries).forEach(([key, entry]) => {
+        Object.entries(entries as Record<string, MetadataCacheEntry>).forEach(([key, entry]) => {
           if (entry && Number.isFinite(entry.expiresAt)) {
             metadataCache.set(key, entry);
           }
@@ -67,7 +86,7 @@ function imdbUrl(imdbId) {
   return imdbId ? `https://www.imdb.com/title/${imdbId}/` : null;
 }
 
-function numericMetadata(data) {
+function numericMetadata(data: OmdbData) {
   const rating = Number.parseFloat(data.imdbRating);
 
   if (data.Response !== "True" || !Number.isFinite(rating)) {
@@ -91,7 +110,7 @@ function normalizedMatchTitle(value) {
     .toLocaleLowerCase("en-US");
 }
 
-async function fetchOmdb(params) {
+async function fetchOmdb(params: Record<string, string>) {
   const url = new URL("https://www.omdbapi.com/");
   url.searchParams.set("apikey", process.env.OMDB_API_KEY);
   Object.entries(params).forEach(([key, value]) => {
@@ -111,10 +130,10 @@ async function fetchOmdb(params) {
     throw new Error(`OMDb returned ${response.status} ${response.statusText}`);
   }
 
-  return response.json();
+  return response.json() as Promise<OmdbData>;
 }
 
-function bestSearchMatch(title, results = []) {
+function bestSearchMatch(title: string, results: OmdbData["Search"] = []) {
   const expectedTitle = normalizedMatchTitle(title);
 
   return (

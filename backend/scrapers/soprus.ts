@@ -28,7 +28,7 @@ function imageUrl(value, { width, height }) {
   return url.toString();
 }
 
-function dateKeyInTallinn(value = new Date()) {
+function dateKeyInTallinn(value: string | Date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: SOPRUS_TIMEZONE,
     year: "numeric",
