@@ -43,13 +43,10 @@ function onlySelectedDate(showings, dateKey) {
 }
 
 function ensureShowingCity(showing) {
-  if (showing.city) {
-    return showing;
-  }
-
   return {
     ...showing,
-    city: cityForCinema(showing.cinema),
+    city: showing.city || cityForCinema(showing.cinema),
+    language: showing.language || "inglise",
   };
 }
 
