@@ -34,7 +34,18 @@ const timeFormatter = new Intl.DateTimeFormat('et-EE', {
   hour: '2-digit',
   minute: '2-digit',
 })
+const dateTimeFormatter = new Intl.DateTimeFormat('et-EE', {
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+const estonianCollator = new Intl.Collator('et-EE', {
+  numeric: true,
+  sensitivity: 'base',
+})
 const emptyShowings = []
+const defaultCity = 'Tallinn'
 
 function getUrlFilters() {
   const params = new URLSearchParams(window.location.search)
@@ -45,19 +56,25 @@ function getUrlFilters() {
   return {
     date,
     search: params.get('otsi') ?? params.get('q') ?? '',
+    city: params.get('linn') ?? defaultCity,
     cinema: params.get('cinema') ?? 'all',
     language: params.get('keel') ?? params.get('language') ?? 'all',
     ageRating: params.get('vanus') ?? params.get('rating') ?? 'all',
+    imdbRating: params.get('hinne') ?? 'all',
   }
 }
 
-function buildFilterUrl({ selectedDate, search, cinema, language, ageRating }) {
+function buildFilterUrl({ selectedDate, search, city, cinema, language, ageRating, imdbRating }) {
   const params = new URLSearchParams()
   const trimmedSearch = search.trim()
   const path = selectedDate === 'tomorrow' ? '/homme' : '/'
 
   if (trimmedSearch) {
     params.set('otsi', trimmedSearch)
+  }
+
+  if (city !== defaultCity) {
+    params.set('linn', city)
   }
 
   if (cinema !== 'all') {
@@ -72,6 +89,10 @@ function buildFilterUrl({ selectedDate, search, cinema, language, ageRating }) {
     params.set('vanus', ageRating)
   }
 
+  if (imdbRating !== 'all') {
+    params.set('hinne', imdbRating)
+  }
+
   const query = params.toString()
   return `${path}${query ? `?${query}` : ''}${window.location.hash}`
 }
@@ -82,6 +103,14 @@ function formatDate(value) {
 
 function formatTime(value) {
   return timeFormatter.format(new Date(value))
+}
+
+function formatCacheTime(value) {
+  if (!value) {
+    return 'teadmata'
+  }
+
+  return dateTimeFormatter.format(new Date(value))
 }
 
 function formatShowingCount(count) {
@@ -112,6 +141,55 @@ function formatTitleSuffix(format) {
   return ` (${format})`
 }
 
+function formatImdbRating(value) {
+  const rating = Number.parseFloat(value)
+
+  if (!Number.isFinite(rating)) {
+    return null
+  }
+
+  return rating.toFixed(1)
+}
+
+function ImdbRatingInline({ rating, url }) {
+  const formattedRating = formatImdbRating(rating)
+
+  if (!formattedRating) {
+    return null
+  }
+
+  const content = (
+    <>
+      <Box as="span" color="#f5b301" fontWeight="900">
+        {'★'}
+      </Box>{' '}
+      {formattedRating}
+    </>
+  )
+
+  if (!url) {
+    return (
+      <Box as="span" color="gray.700" fontSize="sm" fontWeight="800" whiteSpace="nowrap">
+        {content}
+      </Box>
+    )
+  }
+
+  return (
+    <Link
+      color="gray.700"
+      fontSize="sm"
+      fontWeight="800"
+      href={url}
+      target="_blank"
+      whiteSpace="nowrap"
+      _hover={{ color: '#a5271f', textDecoration: 'underline' }}
+    >
+      {content}
+    </Link>
+  )
+}
+
 function showingKey(showing) {
   return [
     showing.provider,
@@ -124,6 +202,93 @@ function showingKey(showing) {
     .filter(Boolean)
     .join(':')
 }
+
+function sortedUnique(values) {
+  return [...new Set(values.filter(Boolean))].sort(estonianCollator.compare)
+}
+
+function normalizeLanguageFilter(value) {
+  return value === 'all' ? value : value.toLocaleLowerCase('et-EE')
+}
+
+function normalizeAgeRatingFilter(value) {
+  if (value === 'all') {
+    return value
+  }
+
+  const normalized = value.replace(/\s+/g, '').toLocaleUpperCase('et-EE')
+  const match = normalized.match(/^(MS|K)-?(\d+)$/)
+
+  return match ? `${match[1]}-${match[2]}` : normalized
+}
+
+function normalizeImdbRatingFilter(value) {
+  if (value === 'all') {
+    return value
+  }
+
+  const rating = Number.parseFloat(value)
+
+  if (!Number.isFinite(rating)) {
+    return 'all'
+  }
+
+  return rating.toFixed(1).replace(/\.0$/, '')
+}
+
+function cityForCinema(cinema) {
+  if (!cinema) {
+    return ''
+  }
+
+  if (['Artis', 'Cinamon Kosmos', 'Kino Sõprus'].includes(cinema)) {
+    return 'Tallinn'
+  }
+
+  if (cinema === 'Viimsi Kino') {
+    return 'Viimsi'
+  }
+
+  const cinemaCityMap = [
+    ['Astri', 'Narva'],
+    ['Eeden', 'Tartu'],
+    ['Jõhvi', 'Jõhvi'],
+    ['Keila', 'Keila'],
+    ['Kristiine', 'Tallinn'],
+    ['Lõunakeskus', 'Tartu'],
+    ['Mustamäe', 'Tallinn'],
+    ['Plaza', 'Tallinn'],
+    ['Pärnu', 'Pärnu'],
+    ['Saaremaa', 'Kuressaare'],
+    ['Solaris', 'Tallinn'],
+    ['Tasku', 'Tartu'],
+    ['Viljandi', 'Viljandi'],
+    ['Ülemiste', 'Tallinn'],
+  ]
+  const match = cinemaCityMap.find(([name]) => cinema.includes(name))
+
+  return match?.[1] ?? ''
+}
+
+function inlineFilterStyles(color = 'inherit') {
+  return {
+    bg: 'transparent',
+    border: 0,
+    color,
+    cursor: 'pointer',
+    display: 'inline',
+    fontFamily: 'inherit',
+    fontSize: 'inherit',
+    lineHeight: 'inherit',
+    m: 0,
+    p: 0,
+    textAlign: 'left',
+    _hover: { color: '#a5271f', textDecoration: 'underline' },
+    _focusVisible: { outline: '2px solid', outlineColor: '#235789', outlineOffset: '2px' },
+  }
+}
+
+const metadataFilterStyles = inlineFilterStyles('#235789')
 
 function ClearIcon() {
   return (
@@ -146,38 +311,83 @@ function ClearIcon() {
   )
 }
 
-function FilterSelect({ label, value, onChange, children }) {
+function FilterSelect({
+  fieldProps,
+  indicatorInsetEnd = '4',
+  label,
+  labelProps,
+  fieldPr = '12',
+  value,
+  onChange,
+  children,
+  ...props
+}) {
   return (
-    <FieldRoot gap="1.5" w="100%">
-      <FieldLabel color="gray.600" fontSize="xs" fontWeight="800" textTransform="uppercase">
+    <FieldRoot gap="1.5" w="100%" {...props}>
+      <FieldLabel
+        color="gray.600"
+        fontSize="xs"
+        fontWeight="800"
+        textTransform="uppercase"
+        {...labelProps}
+      >
         {label}
       </FieldLabel>
       <NativeSelect.Root w="100%">
         <NativeSelect.Field
           bg="white"
           borderColor="gray.300"
-          borderRadius="md"
+          borderRadius="12px"
           color="gray.900"
           minH="44px"
           onChange={onChange}
-          pr="12"
+          pr={fieldPr}
           value={value}
+          {...fieldProps}
         >
           {children}
         </NativeSelect.Field>
-        <NativeSelect.Indicator insetEnd="4" />
+        <NativeSelect.Indicator insetEnd={indicatorInsetEnd} />
       </NativeSelect.Root>
     </FieldRoot>
+  )
+}
+
+function FilterChip({ children, onClear }) {
+  return (
+    <Button
+      bg="white"
+      borderColor="gray.300"
+      borderRadius="full"
+      borderWidth="1px"
+      color="gray.800"
+      fontSize="xs"
+      fontWeight="700"
+      h="30px"
+      minW="0"
+      onClick={onClear}
+      px="2.5"
+      variant="ghost"
+      _hover={{ bg: '#ece7df' }}
+    >
+      {children}
+      <Box as="span" color="gray.500" ml="1.5">
+        x
+      </Box>
+    </Button>
   )
 }
 
 function App() {
   const [selectedDate, setSelectedDate] = useState(() => getUrlFilters().date)
   const [search, setSearch] = useState(() => getUrlFilters().search)
+  const [city, setCity] = useState(() => getUrlFilters().city)
   const [cinema, setCinema] = useState(() => getUrlFilters().cinema)
-  const [language, setLanguage] = useState(() => getUrlFilters().language)
-  const [ageRating, setAgeRating] = useState(() => getUrlFilters().ageRating)
+  const [language, setLanguage] = useState(() => normalizeLanguageFilter(getUrlFilters().language))
+  const [ageRating, setAgeRating] = useState(() => normalizeAgeRatingFilter(getUrlFilters().ageRating))
+  const [imdbRating, setImdbRating] = useState(() => normalizeImdbRatingFilter(getUrlFilters().imdbRating))
   const [selectedImage, setSelectedImage] = useState(null)
+  const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -195,7 +405,7 @@ function App() {
     }
 
     try {
-      const freshData = await getShowings({ date, refresh: true })
+      const freshData = await getShowings({ date })
 
       if (requestIdRef.current === requestId) {
         setData(freshData)
@@ -219,13 +429,13 @@ function App() {
   }, [loadShowings, selectedDate])
 
   useEffect(() => {
-    const nextUrl = buildFilterUrl({ selectedDate, search, cinema, language, ageRating })
+    const nextUrl = buildFilterUrl({ selectedDate, search, city, cinema, language, ageRating, imdbRating })
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
 
     if (nextUrl !== currentUrl) {
       window.history.replaceState(null, '', nextUrl)
     }
-  }, [ageRating, cinema, language, search, selectedDate])
+  }, [ageRating, cinema, city, imdbRating, language, search, selectedDate])
 
   useEffect(() => {
     function handlePopState() {
@@ -233,9 +443,11 @@ function App() {
 
       setSelectedDate(filters.date)
       setSearch(filters.search)
+      setCity(filters.city)
       setCinema(filters.cinema)
-      setLanguage(filters.language)
-      setAgeRating(filters.ageRating)
+      setLanguage(normalizeLanguageFilter(filters.language))
+      setAgeRating(normalizeAgeRatingFilter(filters.ageRating))
+      setImdbRating(normalizeImdbRatingFilter(filters.imdbRating))
     }
 
     window.addEventListener('popstate', handlePopState)
@@ -246,33 +458,117 @@ function App() {
   }, [])
 
   const showings = data?.showings ?? emptyShowings
-  const cinemas = useMemo(
-    () => [...new Set(showings.map((showing) => showing.cinema).filter(Boolean))],
+  const cities = useMemo(
+    () => sortedUnique(showings.map((showing) => cityForCinema(showing.cinema))),
     [showings],
   )
+  const cinemas = useMemo(
+    () =>
+      sortedUnique(
+        showings
+          .filter((showing) => city === 'all' || cityForCinema(showing.cinema) === city)
+          .map((showing) => showing.cinema),
+      ),
+    [city, showings],
+  )
   const languages = useMemo(
-    () => [...new Set(showings.map((showing) => showing.language).filter(Boolean))],
+    () => sortedUnique(showings.map((showing) => showing.language)),
     [showings],
   )
   const ageRatings = useMemo(
-    () => [...new Set(showings.map((showing) => showing.ageRating).filter(Boolean))],
+    () => sortedUnique(showings.map((showing) => showing.ageRating)),
     [showings],
   )
+
+  useEffect(() => {
+    if (cinema !== 'all' && cinemas.length > 0 && !cinemas.includes(cinema)) {
+      setCinema('all')
+    }
+  }, [cinema, cinemas])
+
+  const hasActiveFilters =
+    selectedDate !== 'today' ||
+    search.trim() ||
+    city !== defaultCity ||
+    cinema !== 'all' ||
+    language !== 'all' ||
+    ageRating !== 'all' ||
+    imdbRating !== 'all'
+  const activeFilterChips = [
+    selectedDate === 'tomorrow' && {
+      label: 'Homme',
+      onClear: () => setSelectedDate('today'),
+    },
+    search.trim() && {
+      label: search.trim(),
+      onClear: () => setSearch(''),
+    },
+    city !== defaultCity && {
+      label: city === 'all' ? 'Kõik linnad' : city,
+      onClear: () => {
+        setCity(defaultCity)
+        setCinema('all')
+      },
+    },
+    cinema !== 'all' && {
+      label: cinema,
+      onClear: () => setCinema('all'),
+    },
+    language !== 'all' && {
+      label: language,
+      onClear: () => setLanguage('all'),
+    },
+    ageRating !== 'all' && {
+      label: ageRating,
+      onClear: () => setAgeRating('all'),
+    },
+    imdbRating !== 'all' && {
+      label: `IMDb ${imdbRating}+`,
+      onClear: () => setImdbRating('all'),
+    },
+  ].filter(Boolean)
+
+  function clearFilters() {
+    setSelectedDate('today')
+    setSearch('')
+    setCity(defaultCity)
+    setCinema('all')
+    setLanguage('all')
+    setAgeRating('all')
+    setImdbRating('all')
+  }
+
   const filteredShowings = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase()
+    const minimumImdbRating = Number.parseFloat(imdbRating)
 
     return showings.filter((showing) => {
+      const showingCity = cityForCinema(showing.cinema)
+      const matchesCity = city === 'all' || showingCity === city
       const matchesCinema = cinema === 'all' || showing.cinema === cinema
-      const matchesLanguage = language === 'all' || showing.language === language
-      const matchesAgeRating = ageRating === 'all' || showing.ageRating === ageRating
+      const matchesLanguage =
+        language === 'all' || showing.language?.toLocaleLowerCase('et-EE') === language
+      const matchesAgeRating =
+        ageRating === 'all' || normalizeAgeRatingFilter(showing.ageRating) === ageRating
+      const showingImdbRating = Number.parseFloat(showing.imdbRating)
+      const matchesImdbRating =
+        imdbRating === 'all' ||
+        (Number.isFinite(showingImdbRating) && showingImdbRating >= minimumImdbRating)
       const matchesSearch =
         !normalizedSearch ||
         showing.title.toLowerCase().includes(normalizedSearch) ||
         showing.originalTitle?.toLowerCase().includes(normalizedSearch)
 
-      return matchesCinema && matchesLanguage && matchesAgeRating && matchesSearch
+      return (
+        matchesCity &&
+        matchesCinema &&
+        matchesLanguage &&
+        matchesAgeRating &&
+        matchesImdbRating &&
+        matchesSearch
+      )
     })
-  }, [ageRating, cinema, language, search, showings])
+  }, [ageRating, cinema, city, imdbRating, language, search, showings])
 
   return (
     <Box as="main" bg="#f7f5f0" color="gray.900" minH="100vh" py={{ base: 5, md: 8 }}>
@@ -308,46 +604,80 @@ function App() {
           gap="3"
           mb="4"
           templateColumns={{
-            base: 'repeat(2, minmax(0, 1fr))',
-            lg: 'minmax(190px, 0.9fr) minmax(280px, 2fr) repeat(3, minmax(150px, 1fr))',
+            base: 'minmax(0, 1fr) 96px',
+            md: 'minmax(220px, 2fr) repeat(3, minmax(105px, 1fr)) 74px 44px',
+            lg: 'minmax(130px, 0.8fr) minmax(190px, 1fr) minmax(260px, 2fr) repeat(3, minmax(115px, 1fr)) 78px 44px',
           }}
         >
-          <FieldRoot gap="1.5" gridColumn={{ base: '1 / -1', lg: 'auto' }} w="100%">
-            <FieldLabel color="gray.600" fontSize="xs" fontWeight="800" textTransform="uppercase">
-              Päev
-            </FieldLabel>
-            <Box
-              display="grid"
-              gap="2"
-              gridTemplateColumns="1fr 1fr"
-              minH="44px"
-              w="100%"
+          <Grid
+            gap="3"
+            gridColumn={{ base: '1 / -1', lg: '1 / span 2' }}
+            templateColumns={{
+              base: 'minmax(105px, 0.8fr) minmax(0, 1.2fr)',
+              lg: 'minmax(130px, 0.8fr) minmax(190px, 1fr)',
+            }}
+          >
+            <FilterSelect
+              fieldProps={{
+                bg: '#fff3ea',
+                borderColor: '#d73c2c',
+                borderWidth: '2px',
+                color: '#7c1d16',
+                fontWeight: '900',
+              }}
+              label="Linn"
+              labelProps={{ color: '#a5271f' }}
+              onChange={(event) => {
+                setCity(event.target.value)
+                setCinema('all')
+              }}
+              value={city}
             >
-              {[
-                ['today', 'Täna'],
-                ['tomorrow', 'Homme'],
-              ].map(([value, label]) => (
-                <Button
-                  bg={selectedDate === value ? '#d73c2c' : 'transparent'}
-                  borderColor={selectedDate === value ? '#d73c2c' : 'gray.300'}
-                  borderRadius="md"
-                  borderWidth="1px"
-                  color={selectedDate === value ? 'white' : 'gray.700'}
-                  fontWeight="800"
-                  h="44px"
-                  key={value}
-                  minW="0"
-                  disabled={isFetching}
-                  onClick={() => setSelectedDate(value)}
-                  px="2"
-                  variant="ghost"
-                  _hover={{ bg: selectedDate === value ? '#a5271f' : '#ece7df' }}
-                >
-                  {label}
-                </Button>
+              <option value="all">Kõik</option>
+              {cities.map((cityName) => (
+                <option key={cityName} value={cityName}>
+                  {cityName}
+                </option>
               ))}
-            </Box>
-          </FieldRoot>
+            </FilterSelect>
+
+            <FieldRoot gap="1.5" w="100%">
+              <FieldLabel color="gray.600" fontSize="xs" fontWeight="800" textTransform="uppercase">
+                Päev
+              </FieldLabel>
+              <Box
+                display="grid"
+                gap="2"
+                gridTemplateColumns="1fr 1fr"
+                minH="44px"
+                w="100%"
+              >
+                {[
+                  ['today', 'Täna'],
+                  ['tomorrow', 'Homme'],
+                ].map(([value, label]) => (
+                  <Button
+                    bg={selectedDate === value ? '#d73c2c' : 'transparent'}
+                    borderColor={selectedDate === value ? '#d73c2c' : 'gray.300'}
+                    borderRadius="12px"
+                    borderWidth="1px"
+                    color={selectedDate === value ? 'white' : 'gray.700'}
+                    fontWeight="800"
+                    h="44px"
+                    key={value}
+                    minW="0"
+                    disabled={isFetching}
+                    onClick={() => setSelectedDate(value)}
+                    px="2"
+                    variant="ghost"
+                    _hover={{ bg: selectedDate === value ? '#a5271f' : '#ece7df' }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </Box>
+            </FieldRoot>
+          </Grid>
           <FieldRoot gap="1.5" w="100%">
             <FieldLabel color="gray.600" fontSize="xs" fontWeight="800" textTransform="uppercase">
               Otsing
@@ -356,7 +686,7 @@ function App() {
               <Input
                 bg="white"
                 borderColor="gray.300"
-                borderRadius="md"
+                borderRadius="12px"
                 minH="44px"
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Filmi pealkiri"
@@ -386,12 +716,31 @@ function App() {
             </Box>
           </FieldRoot>
 
+          <Box alignSelf="end" display={{ base: 'flex', md: 'none' }}>
+            <Button
+              bg="white"
+              borderColor="gray.300"
+              borderRadius="12px"
+              borderWidth="1px"
+              color="gray.900"
+              fontWeight="800"
+              h="44px"
+              onClick={() => setIsFilterDialogOpen(true)}
+              w="100%"
+              variant="ghost"
+              _hover={{ bg: '#ece7df' }}
+            >
+              Filtrid
+            </Button>
+          </Box>
+
           <FilterSelect
+            display={{ base: 'none', md: 'grid' }}
             label="Kino"
             onChange={(event) => setCinema(event.target.value)}
             value={cinema}
           >
-            <option value="all">Kõik kinod</option>
+            <option value="all">Kõik</option>
             {cinemas.map((cinemaName) => (
               <option key={cinemaName} value={cinemaName}>
                 {cinemaName}
@@ -400,11 +749,12 @@ function App() {
           </FilterSelect>
 
           <FilterSelect
+            display={{ base: 'none', md: 'grid' }}
             label="Keel"
-            onChange={(event) => setLanguage(event.target.value)}
+            onChange={(event) => setLanguage(normalizeLanguageFilter(event.target.value))}
             value={language}
           >
-            <option value="all">Kõik keeled</option>
+            <option value="all">Kõik</option>
             {languages.map((languageName) => (
               <option key={languageName} value={languageName}>
                 {languageName}
@@ -413,18 +763,211 @@ function App() {
           </FilterSelect>
 
           <FilterSelect
+            display={{ base: 'none', md: 'grid' }}
             label="Vanusepiirang"
-            onChange={(event) => setAgeRating(event.target.value)}
+            onChange={(event) => setAgeRating(normalizeAgeRatingFilter(event.target.value))}
             value={ageRating}
           >
-            <option value="all">Kõik piirangud</option>
+            <option value="all">Kõik</option>
             {ageRatings.map((rating) => (
               <option key={rating} value={rating}>
                 {rating}
               </option>
             ))}
           </FilterSelect>
+
+          <FilterSelect
+            display={{ base: 'none', md: 'grid' }}
+            fieldPr="8"
+            indicatorInsetEnd="2.5"
+            label="IMDb"
+            onChange={(event) => setImdbRating(normalizeImdbRatingFilter(event.target.value))}
+            value={imdbRating}
+          >
+            <option value="all">Kõik</option>
+            {['9', '8', '7', '6', '5'].map((rating) => (
+              <option key={rating} value={rating}>
+                {rating}+
+              </option>
+            ))}
+          </FilterSelect>
+
+          <Box alignSelf="end" display={{ base: 'none', md: 'flex' }} justifyContent="flex-end">
+            <IconButton
+              aria-label="Tühjenda kõik filtrid"
+              bg="white"
+              borderColor="gray.300"
+              borderRadius="12px"
+              borderWidth="1px"
+              color="gray.600"
+              disabled={!hasActiveFilters}
+              h="44px"
+              minW="44px"
+              onClick={clearFilters}
+              variant="ghost"
+              w="44px"
+              _hover={{ bg: '#ece7df', color: 'gray.900' }}
+            >
+              <ClearIcon />
+            </IconButton>
+          </Box>
         </Grid>
+
+        {activeFilterChips.length > 0 && (
+          <Box
+            display={{ base: 'flex', md: 'none' }}
+            flexWrap="wrap"
+            gap="2"
+            mb="4"
+          >
+            {activeFilterChips.map((chip) => (
+              <FilterChip key={chip.label} onClear={chip.onClear}>
+                {chip.label}
+              </FilterChip>
+            ))}
+            <FilterChip onClear={clearFilters}>Kõik</FilterChip>
+          </Box>
+        )}
+
+        <DialogRoot
+          lazyMount
+          onOpenChange={(details) => setIsFilterDialogOpen(details.open)}
+          open={isFilterDialogOpen}
+        >
+          <Portal>
+            <DialogBackdrop bg="blackAlpha.500" />
+            <DialogPositioner
+              alignItems="flex-end"
+              display={{ base: 'flex', md: 'none' }}
+              justifyContent="center"
+              p="0"
+            >
+              <DialogContent
+                bg="#f7f5f0"
+                borderTopRadius="16px"
+                maxW="100vw"
+                p="4"
+                w="100vw"
+              >
+                <Box alignItems="center" display="flex" justifyContent="space-between" mb="4">
+                  <DialogTitle fontSize="lg" fontWeight="800">
+                    Filtrid
+                  </DialogTitle>
+                  <DialogCloseTrigger asChild>
+                    <CloseButton aria-label="Sulge filtrid" />
+                  </DialogCloseTrigger>
+                </Box>
+                <Box display="grid" gap="4">
+                  <Grid gap="3" templateColumns="1fr 1fr">
+                    <FilterSelect
+                      fieldProps={{
+                        bg: '#fff3ea',
+                        borderColor: '#d73c2c',
+                        borderWidth: '2px',
+                        color: '#7c1d16',
+                        fontWeight: '900',
+                      }}
+                      label="Linn"
+                      labelProps={{ color: '#a5271f' }}
+                      onChange={(event) => {
+                        setCity(event.target.value)
+                        setCinema('all')
+                      }}
+                      value={city}
+                    >
+                      <option value="all">Kõik</option>
+                      {cities.map((cityName) => (
+                        <option key={cityName} value={cityName}>
+                          {cityName}
+                        </option>
+                      ))}
+                    </FilterSelect>
+
+                    <FilterSelect
+                      label="Kino"
+                      onChange={(event) => setCinema(event.target.value)}
+                      value={cinema}
+                    >
+                      <option value="all">Kõik</option>
+                      {cinemas.map((cinemaName) => (
+                        <option key={cinemaName} value={cinemaName}>
+                          {cinemaName}
+                        </option>
+                      ))}
+                    </FilterSelect>
+                  </Grid>
+
+                  <Grid gap="3" templateColumns="1fr 1fr 74px">
+                    <FilterSelect
+                      label="Keel"
+                      onChange={(event) => setLanguage(normalizeLanguageFilter(event.target.value))}
+                      value={language}
+                    >
+                      <option value="all">Kõik</option>
+                      {languages.map((languageName) => (
+                        <option key={languageName} value={languageName}>
+                          {languageName}
+                        </option>
+                      ))}
+                    </FilterSelect>
+
+                    <FilterSelect
+                      label="Vanusepiirang"
+                      onChange={(event) => setAgeRating(normalizeAgeRatingFilter(event.target.value))}
+                      value={ageRating}
+                    >
+                      <option value="all">Kõik</option>
+                      {ageRatings.map((rating) => (
+                        <option key={rating} value={rating}>
+                          {rating}
+                        </option>
+                      ))}
+                    </FilterSelect>
+
+                    <FilterSelect
+                      fieldPr="8"
+                      indicatorInsetEnd="2.5"
+                      label="IMDb"
+                      onChange={(event) => setImdbRating(normalizeImdbRatingFilter(event.target.value))}
+                      value={imdbRating}
+                    >
+                      <option value="all">Kõik</option>
+                      {['9', '8', '7', '6', '5'].map((rating) => (
+                        <option key={rating} value={rating}>
+                          {rating}+
+                        </option>
+                      ))}
+                    </FilterSelect>
+                  </Grid>
+
+                  <Box display="grid" gap="2" gridTemplateColumns="1fr 1fr" mt="3">
+                    <Button
+                      bg="white"
+                      borderColor="gray.300"
+                      borderRadius="12px"
+                      borderWidth="1px"
+                      disabled={!hasActiveFilters}
+                      onClick={clearFilters}
+                      variant="ghost"
+                    >
+                      Tühjenda
+                    </Button>
+                    <Button
+                      bg="#d73c2c"
+                      borderRadius="12px"
+                      color="white"
+                      fontWeight="800"
+                      onClick={() => setIsFilterDialogOpen(false)}
+                      _hover={{ bg: '#a5271f' }}
+                    >
+                      Valmis
+                    </Button>
+                  </Box>
+                </Box>
+              </DialogContent>
+            </DialogPositioner>
+          </Portal>
+        </DialogRoot>
 
         {isLoading && (
           <Box bg="white" borderColor="gray.300" borderRadius="lg" borderWidth="1px" p="4">
@@ -457,7 +1000,7 @@ function App() {
               mb="3.5"
             >
               <Text>{formatShowingCount(filteredShowings.length)}</Text>
-              <Text textAlign="right">Vahemälu: {data.cache === 'hit' ? 'kasutusel' : 'uuendatud'}</Text>
+              <Text textAlign="right">Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}</Text>
             </Box>
             <Box aria-label="Seansid" as="section" display="flex" flexDirection="column" gap="2.5">
               {filteredShowings.map((showing) => (
@@ -470,45 +1013,78 @@ function App() {
                   borderWidth="1px"
                   key={showingKey(showing)}
                   overflow="hidden"
+                  columnGap={{ lg: 3 }}
                   templateColumns={{
                     base: '88px minmax(0, 1fr)',
                     md: 'minmax(300px, 36vw) minmax(0, 1fr) auto',
-                    lg: '160px 88px minmax(220px, 1.35fr) minmax(280px, 1.65fr) auto',
+                    lg: '160px 8px 72px minmax(220px, 1fr) 340px 210px 14px',
                   }}
                   templateRows={{ md: 'auto auto', lg: 'auto' }}
                 >
                   <Box
-                    aria-label={`Ava suurem pilt: ${showing.title}`}
-                    as="button"
-                    cursor="zoom-in"
                     gridColumn={{ base: '1 / -1', md: '1', lg: 'auto' }}
                     gridRow={{ md: '1 / 3', lg: 'auto' }}
                     aspectRatio={{ base: '16 / 9', md: '16 / 9', lg: 'auto' }}
                     h={{ base: 'auto', md: '100%', lg: '100%' }}
                     minH={{ lg: '90px' }}
-                    onClick={() =>
-                      setSelectedImage({
-                        src: showing.largePosterUrl || showing.posterUrl || '/favicon.svg',
-                        title: showing.title,
-                        originalTitle: showing.originalTitle,
-                      })
-                    }
                     overflow="hidden"
-                    type="button"
+                    position="relative"
                     w="100%"
-                    _focusVisible={{ outline: '3px solid', outlineColor: '#235789', outlineOffset: '-3px' }}
                   >
-                    <Image
-                      alt=""
-                      aspectRatio="16 / 9"
-                      h={{ base: '100%', md: '100%', lg: '100%' }}
-                      loading="lazy"
-                      objectFit="cover"
-                      src={showing.posterUrl || '/favicon.svg'}
-                      transition="transform 0.16s ease"
+                    <Box
+                      aria-label={`Ava suurem pilt: ${showing.title}`}
+                      as="button"
+                      cursor="zoom-in"
+                      h="100%"
+                      onClick={() =>
+                        setSelectedImage({
+                          src: showing.largePosterUrl || showing.posterUrl || '/favicon.svg',
+                          title: showing.title,
+                          originalTitle: showing.originalTitle,
+                        })
+                      }
+                      type="button"
                       w="100%"
-                      _hover={{ transform: 'scale(1.03)' }}
-                    />
+                      _focusVisible={{ outline: '3px solid', outlineColor: '#235789', outlineOffset: '-3px' }}
+                    >
+                      <Image
+                        alt=""
+                        aspectRatio="16 / 9"
+                        h={{ base: '100%', md: '100%', lg: '100%' }}
+                        loading="lazy"
+                        objectFit="cover"
+                        src={showing.posterUrl || '/favicon.svg'}
+                        transition="transform 0.16s ease"
+                        w="100%"
+                        _hover={{ transform: 'scale(1.03)' }}
+                      />
+                    </Box>
+                    {showing.trailerUrl && (
+                      <Link
+                        alignItems="center"
+                        aria-label={`Vaata treilerit: ${showing.title}`}
+                        bg="blackAlpha.700"
+                        borderRadius="full"
+                        bottom="2"
+                        color="white"
+                        display="flex"
+                        fontSize="md"
+                        fontWeight="900"
+                        h="38px"
+                        href={showing.trailerUrl}
+                        justifyContent="center"
+                        position="absolute"
+                        right="2"
+                        target="_blank"
+                        textDecoration="none"
+                        w="38px"
+                        zIndex="1"
+                        _hover={{ bg: '#d73c2c', color: 'white', textDecoration: 'none' }}
+                        _focusVisible={{ outline: '3px solid', outlineColor: '#235789', outlineOffset: '2px' }}
+                      >
+                        ▶
+                      </Link>
+                    )}
                   </Box>
                   <Box
                     alignSelf="center"
@@ -516,9 +1092,10 @@ function App() {
                     dateTime={showing.startsAt}
                     display="grid"
                     gap="0"
-                    gridColumn={{ base: '1', md: '2', lg: 'auto' }}
+                    gridColumn={{ base: '1', md: '2', lg: '3' }}
                     gridRow={{ md: '1', lg: 'auto' }}
-                    px={{ base: 8, md: 8, lg: 6 }}
+                    pl={{ base: 8, md: 8, lg: 0 }}
+                    pr={{ base: 8, md: 8, lg: 6 }}
                     pb={{ base: 4, md: 3, lg: 2.5 }}
                     pt={{ base: 23, md: 8, lg: 2.5 }}
                   >
@@ -531,36 +1108,63 @@ function App() {
                   </Box>
                   <Box
                     alignSelf="center"
-                    gridColumn={{ base: '2', md: '2', lg: 'auto' }}
+                    gridColumn={{ base: '2', md: '2', lg: '4' }}
                     gridRow={{ md: '1', lg: 'auto' }}
                     minW="0"
-                    pl={{ base: 8, md: '132px', lg: 4 }}
-                    pr={{ base: 8, md: 8, lg: 4 }}
+                    pl={{ base: 8, md: '132px', lg: 0 }}
+                    pr={{ base: 8, md: 8, lg: 0 }}
                     pb={{ base: 4, md: 3, lg: 2.5 }}
                     pt={{ base: 23, md: 8, lg: 2.5 }}
                   >
                     <Heading as="h2" fontSize="lg" lineHeight="1.18">
-                      {showing.title}
+                      <Box
+                        aria-label={`Filtreeri filmi järgi: ${showing.title}`}
+                        as="button"
+                        onClick={() => setSearch(showing.title)}
+                        type="button"
+                        {...inlineFilterStyles()}
+                      >
+                        {showing.title}
+                      </Box>
                       {formatTitleSuffix(showing.format)}
+                      <Box as="span" display="inline-block" w="2.5" />
+                      <ImdbRatingInline rating={showing.imdbRating} url={showing.imdbUrl} />
                     </Heading>
                     {showing.originalTitle && (
-                      <Text color="gray.600" fontSize="sm" mt="0.5">
-                        {showing.originalTitle}
-                      </Text>
+                      <Box
+                        color="gray.600"
+                        display="grid"
+                        fontSize="sm"
+                        gap="0.5"
+                        mt="0.5"
+                      >
+                        <Text>{showing.originalTitle}</Text>
+                      </Box>
                     )}
                   </Box>
                   <Grid
                     alignSelf="center"
                     gap={{ base: 4, md: 6, lg: 7 }}
-                    gridColumn={{ base: '1 / -1', md: '2', lg: 'auto' }}
+                    gridColumn={{ base: '1 / -1', md: '2', lg: '5' }}
                     gridRow={{ md: '2', lg: 'auto' }}
-                    px={{ base: 8, md: 8, lg: 4 }}
+                    px={{ base: 8, md: 8, lg: 0 }}
                     pb={{ base: 0, md: 8, lg: 2.5 }}
                     pt={{ base: 0, md: 3, lg: 2.5 }}
                     templateColumns={{ base: '1fr 1fr', md: 'minmax(170px, 1.2fr) minmax(0, 1fr)' }}
                   >
                     <Box>
-                      <Text fontSize="sm">{showing.cinema}</Text>
+                      <Text fontSize="sm">
+                        <Box
+                          aria-label={`Filtreeri kino järgi: ${showing.cinema}`}
+                          as="button"
+                          fontWeight="700"
+                          onClick={() => setCinema(showing.cinema)}
+                          type="button"
+                          {...metadataFilterStyles}
+                        >
+                          {showing.cinema}
+                        </Box>
+                      </Text>
                       {(showing.hall || hasSeatInfo(showing)) && (
                         <Text color="gray.600" fontSize="sm" mt="0">
                           {showing.hall}
@@ -570,9 +1174,22 @@ function App() {
                     </Box>
                     {(showing.language || showing.subtitles?.length > 0) && (
                       <Box>
-                        {showing.language && <Text fontSize="sm">Keel: {showing.language}</Text>}
+                        {showing.language && (
+                          <Text fontSize="sm">
+                            Keel:{' '}
+                            <Box
+                              aria-label={`Filtreeri keele järgi: ${showing.language}`}
+                              as="button"
+                              onClick={() => setLanguage(normalizeLanguageFilter(showing.language))}
+                              type="button"
+                              {...metadataFilterStyles}
+                            >
+                              {showing.language}
+                            </Box>
+                          </Text>
+                        )}
                         {showing.subtitles?.length > 0 && (
-                          <Text color="gray.600" fontSize="sm" mt="0">
+                          <Text color="gray.600" fontSize="sm" mt="0" whiteSpace="nowrap">
                             Subtiitrid: {showing.subtitles.join(', ')}
                           </Text>
                         )}
@@ -583,30 +1200,38 @@ function App() {
                     alignItems="center"
                     alignSelf={{ base: 'center', md: 'stretch', lg: 'center' }}
                     display={{ base: 'grid', md: 'grid', lg: 'flex' }}
-                    gap={{ base: 5, md: 4, lg: 2.5 }}
-                    gridColumn={{ base: '1 / -1', md: '3', lg: 'auto' }}
+                    gap={{ base: 5, md: 4, lg: 5 }}
+                    gridColumn={{ base: '1 / -1', md: '3', lg: '6' }}
                     gridRow={{ md: '1 / 3', lg: 'auto' }}
                     justifyContent={{ base: 'stretch', lg: 'flex-end' }}
                     justifyItems={{ base: 'stretch', md: 'end', lg: 'end' }}
-                    px={{ base: 8, md: 8, lg: 6 }}
+                    px={{ base: 8, md: 8, lg: 0 }}
                     pb={{ base: 23, md: 8, lg: 2.5 }}
                     pt={{ base: 4, md: 8, lg: 2.5 }}
                     templateColumns={{ base: '1fr 1fr', md: 'auto', lg: 'none' }}
                     templateRows={{ md: 'auto 1fr', lg: 'none' }}
+                    w="100%"
                   >
                     {showing.ageRating && (
                       <Badge
+                        as="button"
                         borderColor="gray.300"
                         borderRadius="full"
                         borderWidth="1px"
                         color="#a5271f"
+                        cursor="pointer"
+                        fontSize="xs"
                         fontWeight="800"
                         gridColumn={{ base: '1', md: '1', lg: 'auto' }}
                         gridRow={{ md: '1', lg: 'auto' }}
-                        px="2"
-                        py="1"
+                        onClick={() => setAgeRating(normalizeAgeRatingFilter(showing.ageRating))}
+                        px="1.5"
+                        py="0.5"
+                        type="button"
+                        whiteSpace="nowrap"
                         justifySelf={{ base: 'start', md: 'end', lg: 'start' }}
                         variant="outline"
+                        _hover={{ bg: '#f7f5f0', borderColor: '#a5271f' }}
                       >
                         {showing.ageRating}
                       </Badge>
@@ -614,6 +1239,7 @@ function App() {
                     <Button
                       asChild
                       bg="#d73c2c"
+                      borderRadius="12px"
                       color="white"
                       fontWeight="800"
                       alignSelf={{ md: 'end', lg: 'auto' }}

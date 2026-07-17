@@ -1,0 +1,67 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+const cache = new Map();
+const cacheDirectory = path.join(process.cwd(), ".cache");
+const cacheFilePath = path.join(cacheDirectory, "schedule-cache.json");
+let cacheLoadPromise = null;
+let cacheSavePromise = Promise.resolve();
+
+async function loadCache() {
+  if (!cacheLoadPromise) {
+    cacheLoadPromise = readFile(cacheFilePath, "utf8")
+      .then((contents) => JSON.parse(contents))
+      .then((entries) => {
+        Object.entries(entries).forEach(([key, entry]) => {
+          if (entry && Number.isFinite(entry.expiresAt)) {
+            cache.set(key, entry);
+          }
+        });
+      })
+      .catch((error) => {
+        if (error.code !== "ENOENT") {
+          console.warn(`Schedule cache load failed: ${error.message}`);
+        }
+      });
+  }
+
+  return cacheLoadPromise;
+}
+
+async function saveCache() {
+  cacheSavePromise = cacheSavePromise
+    .catch(() => {})
+    .then(async () => {
+      await mkdir(cacheDirectory, { recursive: true });
+
+      const temporaryPath = `${cacheFilePath}.tmp`;
+      await writeFile(temporaryPath, `${JSON.stringify(Object.fromEntries(cache), null, 2)}\n`);
+      await rename(temporaryPath, cacheFilePath);
+    })
+    .catch((error) => {
+      console.warn(`Schedule cache save failed: ${error.message}`);
+    });
+
+  return cacheSavePromise;
+}
+
+export async function getCached(key, ttlMs, load, options = {}) {
+  await loadCache();
+
+  const now = Date.now();
+  const cached = cache.get(key);
+
+  if (!options.refresh && cached && cached.expiresAt > now) {
+    return { value: cached.value, cache: "hit", updatedAt: cached.updatedAt ?? null };
+  }
+
+  const value = await load();
+  cache.set(key, {
+    value,
+    expiresAt: now + ttlMs,
+    updatedAt: now,
+  });
+  await saveCache();
+
+  return { value, cache: options.refresh ? "refresh" : "miss", updatedAt: now };
+}

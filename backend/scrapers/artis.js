@@ -1,0 +1,165 @@
+import * as cheerio from "cheerio";
+import { normalizeAgeRating } from "./ageRating.js";
+import { normalizeLanguage, normalizeLanguageList } from "./language.js";
+
+const BASE_URL = "https://www.kino.ee";
+const ARTIS_THEATRE_AREA_ID = "1002";
+const ARTIS_TIMEZONE = "Europe/Tallinn";
+
+function absoluteUrl(value) {
+  if (!value) return null;
+  if (value.startsWith("//")) return `https:${value}`;
+  return new URL(value, BASE_URL).toString();
+}
+
+function extractId(url, pattern) {
+  if (!url) return null;
+  return url.match(pattern)?.[1] ?? null;
+}
+
+function firstSrcFromSrcset(srcset) {
+  return srcset?.split(",")[0]?.trim()?.split(/\s+/)[0] ?? null;
+}
+
+function largerImageUrl(value) {
+  const resolvedUrl = absoluteUrl(value);
+
+  if (!resolvedUrl) {
+    return null;
+  }
+
+  const url = new URL(resolvedUrl);
+  url.searchParams.set("width", "1920");
+  url.searchParams.set("height", "1080");
+  url.searchParams.set("format", "jpg");
+  url.searchParams.set("quality", "95");
+
+  return url.toString();
+}
+
+function splitLanguageList(value) {
+  if (!value) return [];
+  return normalizeLanguageList(value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean));
+}
+
+function inferTotalSeats(availableSeats, occupiedPercent) {
+  if (!Number.isFinite(availableSeats) || !Number.isFinite(occupiedPercent)) {
+    return null;
+  }
+
+  if (occupiedPercent <= 0) {
+    return availableSeats;
+  }
+
+  if (occupiedPercent >= 100) {
+    return null;
+  }
+
+  return Math.round(availableSeats / (1 - occupiedPercent / 100));
+}
+
+function todayForArtis() {
+  const parts = new Intl.DateTimeFormat("et-EE", {
+    timeZone: ARTIS_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+
+  return `${values.day}.${values.month}.${values.year}`;
+}
+
+export async function getArtisSchedule(date = todayForArtis()) {
+  const url = new URL("/schedule", BASE_URL);
+  url.searchParams.set("theatreAreaID", ARTIS_THEATRE_AREA_ID);
+
+  if (date) {
+    url.searchParams.set("dt", date);
+  }
+
+  const response = await fetch(url, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; CinemaScheduleCollector/1.0)",
+      Accept: "text/html,application/xhtml+xml",
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Artis returned ${response.status} ${response.statusText}`);
+  }
+
+  const html = await response.text();
+  const $ = cheerio.load(html);
+
+  return $(".schedule-card")
+    .map((_, element) => {
+      const card = $(element);
+      const eventUrl =
+        card.find(".schedule-card__title").closest("a").attr("href") ??
+        card.find(".schedule-card__image-container > a").attr("href");
+      const bookingUrl = card.find(".schedule-card__primary-button").attr("href");
+      const posterUrl = firstSrcFromSrcset(
+        card.find(".schedule-card__image img").attr("data-srcset") ??
+          card.find(".schedule-card__image img").attr("srcset"),
+      );
+      const trailerButton = card.find(".js-event-trailer-button");
+      const options = {};
+
+      card.find(".schedule-card__option").each((_, optionElement) => {
+        const option = $(optionElement);
+        const label = option.find(".schedule-card__option-label").text().trim();
+        const value = option.find(".schedule-card__option-title").last().text().trim();
+
+        if (label) {
+          options[label] = {
+            value,
+            graphValue: Number.parseFloat(option.find(".schedule-card__graph").attr("data-value")),
+          };
+        }
+      });
+
+      const cinema =
+        card.find(".schedule-card__cinema--desktop").text().trim() ||
+        card.find(".schedule-card__cinema").first().text().trim() ||
+        "Artis";
+      const title = card.find(".schedule-card__title").text().trim();
+      const startsAt = card.find(".schedule-card__time").attr("datetime") ?? null;
+      const availableSeats = Number.parseInt(options["Vabu kohti"]?.value, 10) || null;
+      const occupiedPercent = options["Vabu kohti"]?.graphValue;
+
+      return {
+        provider: "artis",
+        eventId:
+          trailerButton.attr("data-eventid") ?? extractId(eventUrl, /\/event\/(\d+)/),
+        showingId: extractId(bookingUrl, /\/websales\/show\/(\d+)/),
+        title,
+        originalTitle: card.find(".schedule-card__secondary-title").text().trim(),
+        startsAt,
+        cinema,
+        hall: card.find(".schedule-card__hall").text().trim(),
+        ageRating: normalizeAgeRating(card.find(".schedule-card__tag").text()),
+        genres: card
+          .find(".schedule-card__genre")
+          .map((_, genre) => $(genre).text().replace(/,$/, "").trim())
+          .get()
+          .filter(Boolean),
+        availableSeats,
+        totalSeats: inferTotalSeats(availableSeats, occupiedPercent),
+        seatOccupancyPercent: Number.isFinite(occupiedPercent) ? occupiedPercent : null,
+        language: normalizeLanguage(options.Keel?.value),
+        subtitles: splitLanguageList(options.Subtiitrid?.value),
+        format: options.Formaat?.value || null,
+        eventUrl: absoluteUrl(eventUrl),
+        bookingUrl: absoluteUrl(bookingUrl),
+        posterUrl: absoluteUrl(posterUrl),
+        largePosterUrl: largerImageUrl(posterUrl),
+        trailerUrl: absoluteUrl(trailerButton.attr("data-src")),
+      };
+    })
+    .get()
+    .filter((showing) => showing.title && showing.startsAt);
+}
