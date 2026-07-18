@@ -10,6 +10,7 @@ interface CacheEntry<T = unknown> {
 interface CacheOptions {
   refresh?: boolean;
   staleOnError?: boolean;
+  shouldUseLoadedValue?: (loaded: unknown, cached: unknown | null) => boolean;
 }
 
 const cache = new Map<string, CacheEntry>();
@@ -81,6 +82,10 @@ export async function getCached<T>(
     }
 
     throw error;
+  }
+
+  if (cached && options.shouldUseLoadedValue && !options.shouldUseLoadedValue(value, cached.value)) {
+    return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null };
   }
 
   cache.set(key, {

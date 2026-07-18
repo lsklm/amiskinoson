@@ -93,7 +93,17 @@ async function scrapeCachedSource(name, dateKey, load, refresh) {
       `source:v1:${name}:${dateKey}`,
       scheduleTtlMs,
       load,
-      { refresh, staleOnError: true },
+      {
+        refresh,
+        staleOnError: true,
+        shouldUseLoadedValue: (loaded, cached) => {
+          if (!refresh || !Array.isArray(loaded) || !Array.isArray(cached) || cached.length === 0) {
+            return true;
+          }
+
+          return loaded.length >= Math.floor(cached.length * 0.8);
+        },
+      },
     );
 
     return {
@@ -118,10 +128,6 @@ function hasTallinnApollo(showings) {
 }
 
 async function bestHistoricalApolloShowings(dateKey, currentShowings) {
-  if (hasTallinnApollo(currentShowings)) {
-    return currentShowings;
-  }
-
   const historicalApollo = (await getCacheEntries())
     .filter(([key]) => key.startsWith("showings:") && key.endsWith(`:all:${dateKey}`))
     .map(([, entry]) => {
@@ -132,7 +138,11 @@ async function bestHistoricalApolloShowings(dateKey, currentShowings) {
         showings: showings.filter((showing) => showing.provider === "apollo"),
       };
     })
-    .filter(({ showings }) => showings.length > currentShowings.length && hasTallinnApollo(showings))
+    .filter(({ showings }) =>
+      showings.length > currentShowings.length &&
+      hasTallinnApollo(showings) &&
+      (!hasTallinnApollo(currentShowings) || showings.length >= Math.floor(currentShowings.length * 1.15))
+    )
     .sort((left, right) => right.updatedAt - left.updatedAt)[0]?.showings;
 
   return historicalApollo ?? currentShowings;
