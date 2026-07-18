@@ -1,8 +1,10 @@
 // @ts-nocheck
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Badge,
   Box,
   Button,
+  Grid,
   Heading,
   Link,
   Text,
@@ -38,6 +40,42 @@ function matchesSelectedCity(showingCity, selectedCity) {
   }
 
   return showingCity === selectedCity
+}
+
+const sourceNames = {
+  apollo: 'Apollo',
+  artis: 'Artis',
+  cinamon: 'Cinamon',
+  elektriteater: 'Elektriteater',
+  hiiumaa: 'Hiiumaa',
+  koit: 'Kino Koit',
+  rakvere: 'Rakvere',
+  soprus: 'Sõprus',
+  viimsi: 'Viimsi',
+}
+
+function sourceStatusLabel(status) {
+  if (status === 'error') {
+    return 'viga'
+  }
+
+  if (status === 'stale') {
+    return 'vana'
+  }
+
+  return 'ok'
+}
+
+function sourceStatusColor(status) {
+  if (status === 'error') {
+    return 'red'
+  }
+
+  if (status === 'stale') {
+    return 'orange'
+  }
+
+  return 'green'
 }
 
 function App() {
@@ -483,6 +521,58 @@ function App() {
               </Text>
               <Text textAlign="right">Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}</Text>
             </Box>
+            {data.sources?.length > 0 && (
+              <Box
+                bg="white"
+                borderColor="gray.300"
+                borderRadius="lg"
+                borderWidth="1px"
+                mb="3.5"
+                p={{ base: 3, md: 4 }}
+              >
+                <Grid
+                  gap="2"
+                  templateColumns={{
+                    base: '1fr',
+                    md: 'repeat(3, minmax(0, 1fr))',
+                    lg: 'repeat(5, minmax(0, 1fr))',
+                  }}
+                >
+                  {data.sources.map((source) => (
+                    <Box
+                      bg="#f5fbf8"
+                      borderColor="gray.200"
+                      borderRadius="md"
+                      borderWidth="1px"
+                      key={source.name}
+                      minW="0"
+                      p="2.5"
+                    >
+                      <Box alignItems="center" display="flex" gap="2" justifyContent="space-between">
+                        <Text fontSize="sm" fontWeight="800" minW="0">
+                          {sourceNames[source.name] ?? source.name}
+                        </Text>
+                        <Badge
+                          colorPalette={sourceStatusColor(source.status)}
+                          flexShrink="0"
+                          variant="subtle"
+                        >
+                          {sourceStatusLabel(source.status)}
+                        </Badge>
+                      </Box>
+                      <Text color="gray.600" fontSize="sm" mt="1">
+                        {formatShowingCount(source.count)}
+                      </Text>
+                      {source.error && (
+                        <Text color="red.600" fontSize="xs" mt="1" overflowWrap="anywhere">
+                          {source.error}
+                        </Text>
+                      )}
+                    </Box>
+                  ))}
+                </Grid>
+              </Box>
+            )}
             {filteredShowings.length === 0 ? (
               <Box
                 bg="white"
