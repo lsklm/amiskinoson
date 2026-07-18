@@ -185,6 +185,17 @@ function App() {
   }, [])
 
   const showings = data?.showings ?? emptyShowings
+  const visibleSourceCounts = useMemo(() => {
+    const counts = new Map()
+
+    showings.forEach((showing) => {
+      if (showing.provider) {
+        counts.set(showing.provider, (counts.get(showing.provider) ?? 0) + 1)
+      }
+    })
+
+    return counts
+  }, [showings])
   const ageRatingByMovieKey = useMemo(() => {
     const ratings = new Map()
 
@@ -538,38 +549,47 @@ function App() {
                     lg: 'repeat(5, minmax(0, 1fr))',
                   }}
                 >
-                  {data.sources.map((source) => (
-                    <Box
-                      bg="#f5fbf8"
-                      borderColor="gray.200"
-                      borderRadius="md"
-                      borderWidth="1px"
-                      key={source.name}
-                      minW="0"
-                      p="2.5"
-                    >
-                      <Box alignItems="center" display="flex" gap="2" justifyContent="space-between">
-                        <Text fontSize="sm" fontWeight="800" minW="0">
-                          {sourceNames[source.name] ?? source.name}
+                  {data.sources.map((source) => {
+                    const visibleCount = visibleSourceCounts.get(source.name) ?? 0
+
+                    return (
+                      <Box
+                        bg="#f5fbf8"
+                        borderColor="gray.200"
+                        borderRadius="md"
+                        borderWidth="1px"
+                        key={source.name}
+                        minW="0"
+                        p="2.5"
+                      >
+                        <Box alignItems="center" display="flex" gap="2" justifyContent="space-between">
+                          <Text fontSize="sm" fontWeight="800" minW="0">
+                            {sourceNames[source.name] ?? source.name}
+                          </Text>
+                          <Badge
+                            colorPalette={sourceStatusColor(source.status)}
+                            flexShrink="0"
+                            variant="subtle"
+                          >
+                            {sourceStatusLabel(source.status)}
+                          </Badge>
+                        </Box>
+                        <Text color="gray.600" fontSize="sm" mt="1">
+                          {formatShowingCount(visibleCount)} nähtaval
                         </Text>
-                        <Badge
-                          colorPalette={sourceStatusColor(source.status)}
-                          flexShrink="0"
-                          variant="subtle"
-                        >
-                          {sourceStatusLabel(source.status)}
-                        </Badge>
+                        {source.count !== visibleCount && (
+                          <Text color="gray.500" fontSize="xs">
+                            {formatShowingCount(source.count)} kokku
+                          </Text>
+                        )}
+                        {source.error && (
+                          <Text color="red.600" fontSize="xs" mt="1" overflowWrap="anywhere">
+                            {source.error}
+                          </Text>
+                        )}
                       </Box>
-                      <Text color="gray.600" fontSize="sm" mt="1">
-                        {formatShowingCount(source.count)}
-                      </Text>
-                      {source.error && (
-                        <Text color="red.600" fontSize="xs" mt="1" overflowWrap="anywhere">
-                          {source.error}
-                        </Text>
-                      )}
-                    </Box>
-                  ))}
+                    )
+                  })}
                 </Grid>
               </Box>
             )}
