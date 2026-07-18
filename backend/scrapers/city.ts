@@ -15,6 +15,10 @@ export function cityForCinema(cinema) {
     return "Tõrva";
   }
 
+  if (cinema === "Rakvere Teatrikino") {
+    return "Rakvere";
+  }
+
   const cinemaCityMap = [
     ["Astri", "Narva"],
     ["Eeden", "Tartu"],

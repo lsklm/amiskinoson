@@ -7,6 +7,7 @@ import { getArtisSchedule } from "./scrapers/artis.js";
 import { cityForCinema } from "./scrapers/city.js";
 import { getCinamonKosmosSchedule } from "./scrapers/cinamon.js";
 import { getKoitSchedule } from "./scrapers/koit.js";
+import { getRakvereSchedule } from "./scrapers/rakvere.js";
 import { getSoprusSchedule } from "./scrapers/soprus.js";
 import { getViimsiSchedule } from "./scrapers/viimsi.js";
 import { getCached } from "./services/cache.js";
@@ -99,7 +100,7 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
-      `showings:v5:all:${dateKey}`,
+      `showings:v6:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
@@ -107,6 +108,7 @@ app.get("/api/showings", async (req, res, next) => {
           scrapeSource("artis", () => getArtisSchedule(apolloDateFromKey(dateKey))),
           scrapeSource("cinamon", () => getCinamonKosmosSchedule(dateKey)),
           scrapeSource("koit", () => getKoitSchedule(dateKey)),
+          scrapeSource("rakvere", () => getRakvereSchedule(dateKey)),
           scrapeSource("soprus", () => getSoprusSchedule(dateKey)),
           scrapeSource("viimsi", () => getViimsiSchedule(apolloDateFromKey(dateKey))),
         ]);

@@ -9,6 +9,7 @@ The app collects current schedules from:
 - Cinamon Kosmos
 - Kino Koit
 - Kino Sõprus
+- Rakvere Teatrikino
 - Viimsi Kino
 
 It normalizes showings into one list with title, time, city, cinema, hall, language, subtitles, age rating, seats, poster, trailer, ticket link, and optional IMDb rating. Missing language is treated as English/foreign, and age ratings are normalized so variants like `MS12` and `MS-12` behave as one value.
