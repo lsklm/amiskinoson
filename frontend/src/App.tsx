@@ -54,6 +54,14 @@ const sourceNames = {
   viimsi: 'Viimsi',
 }
 
+const apolloCinemaNames = knownCinemaLocations
+  .map((location) => location.cinema)
+  .filter((cinema) => cinema.startsWith('Apollo Kino '))
+
+function sourceCountKey(sourceName, cinemaName = null) {
+  return cinemaName ? `${sourceName}:${cinemaName}` : sourceName
+}
+
 function sourceStatusLabel(status) {
   if (status === 'error') {
     return 'viga'
@@ -190,7 +198,13 @@ function App() {
 
     showings.forEach((showing) => {
       if (showing.provider) {
-        counts.set(showing.provider, (counts.get(showing.provider) ?? 0) + 1)
+        counts.set(sourceCountKey(showing.provider), (counts.get(sourceCountKey(showing.provider)) ?? 0) + 1)
+
+        if (showing.provider === 'apollo' && showing.cinema) {
+          const key = sourceCountKey(showing.provider, showing.cinema)
+
+          counts.set(key, (counts.get(key) ?? 0) + 1)
+        }
       }
     })
 
@@ -314,6 +328,58 @@ function App() {
       )
     })
   }, [ageRating, cinema, city, exactMovieKey, imdbRating, language, search, showingsWithFallbackAgeRatings])
+
+  const filteredSourceCounts = useMemo(() => {
+    const counts = new Map()
+
+    filteredShowings.forEach((showing) => {
+      if (showing.provider) {
+        counts.set(sourceCountKey(showing.provider), (counts.get(sourceCountKey(showing.provider)) ?? 0) + 1)
+
+        if (showing.provider === 'apollo' && showing.cinema) {
+          const key = sourceCountKey(showing.provider, showing.cinema)
+
+          counts.set(key, (counts.get(key) ?? 0) + 1)
+        }
+      }
+    })
+
+    return counts
+  }, [filteredShowings])
+
+  const sourceDiagnostics = useMemo(() => {
+    if (!data?.sources?.length) {
+      return []
+    }
+
+    return data.sources.flatMap((source) => {
+      if (source.name !== 'apollo') {
+        return [
+          {
+            key: sourceCountKey(source.name),
+            label: sourceNames[source.name] ?? source.name,
+            sourceName: source.name,
+            status: source.status,
+            error: source.error,
+            count: source.count,
+          },
+        ]
+      }
+
+      const apolloCounts = new Map((source.cinemas ?? []).map((cinema) => [cinema.name, cinema.count]))
+      const cinemaNames = sortedUnique([...apolloCinemaNames, ...apolloCounts.keys()])
+
+      return cinemaNames.map((cinemaName) => ({
+        key: sourceCountKey(source.name, cinemaName),
+        label: cinemaName,
+        sourceName: source.name,
+        cinemaName,
+        status: source.status,
+        error: source.error,
+        count: apolloCounts.get(cinemaName) ?? 0,
+      }))
+    })
+  }, [data?.sources])
 
   const groupedMovies = useMemo(() => {
     const groups = new Map()
@@ -532,7 +598,7 @@ function App() {
               </Text>
               <Text textAlign="right">Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}</Text>
             </Box>
-            {data.sources?.length > 0 && (
+            {sourceDiagnostics.length > 0 && (
               <Box
                 bg="white"
                 borderColor="gray.300"
@@ -549,8 +615,9 @@ function App() {
                     lg: 'repeat(5, minmax(0, 1fr))',
                   }}
                 >
-                  {data.sources.map((source) => {
-                    const visibleCount = visibleSourceCounts.get(source.name) ?? 0
+                  {sourceDiagnostics.map((source) => {
+                    const visibleCount = visibleSourceCounts.get(source.key) ?? 0
+                    const filteredCount = filteredSourceCounts.get(source.key) ?? 0
 
                     return (
                       <Box
@@ -558,13 +625,13 @@ function App() {
                         borderColor="gray.200"
                         borderRadius="md"
                         borderWidth="1px"
-                        key={source.name}
+                        key={source.key}
                         minW="0"
                         p="2.5"
                       >
                         <Box alignItems="center" display="flex" gap="2" justifyContent="space-between">
                           <Text fontSize="sm" fontWeight="800" minW="0">
-                            {sourceNames[source.name] ?? source.name}
+                            {source.label}
                           </Text>
                           <Badge
                             colorPalette={sourceStatusColor(source.status)}
@@ -575,8 +642,13 @@ function App() {
                           </Badge>
                         </Box>
                         <Text color="gray.600" fontSize="sm" mt="1">
-                          {formatShowingCount(visibleCount)} nähtaval
+                          {formatShowingCount(filteredCount)} filtris
                         </Text>
+                        {visibleCount !== filteredCount && (
+                          <Text color="gray.500" fontSize="xs">
+                            {formatShowingCount(visibleCount)} nähtaval
+                          </Text>
+                        )}
                         {source.count !== visibleCount && (
                           <Text color="gray.500" fontSize="xs">
                             {formatShowingCount(source.count)} kokku

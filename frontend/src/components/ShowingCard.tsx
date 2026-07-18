@@ -3,10 +3,8 @@ import { Badge, Box, Button, Grid, Heading, Image, Link, Text } from '@chakra-ui
 import { ImdbRatingInline } from './ImdbRatingInline'
 import {
   formatDate,
-  formatSeats,
   formatTime,
   formatTitleSuffix,
-  hasSeatInfo,
   inlineFilterStyles,
   metadataFilterStyles,
   normalizeAgeRatingFilter,
@@ -198,10 +196,9 @@ export function ShowingCard({
               {showing.cinema}
             </Box>
           </Text>
-          {(showing.hall || hasSeatInfo(showing)) && (
+          {showing.hall && (
             <Text color="gray.600" fontSize="sm" mt="0">
               {showing.hall}
-              {hasSeatInfo(showing) ? ` (${formatSeats(showing)})` : ''}
             </Text>
           )}
         </Box>

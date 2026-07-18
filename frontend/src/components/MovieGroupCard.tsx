@@ -3,11 +3,9 @@ import { Badge, Box, Button, Grid, Heading, Image, Link, Text } from '@chakra-ui
 import { ImdbRatingInline } from './ImdbRatingInline'
 import {
   formatDate,
-  formatSeats,
   formatShowingCount,
   formatTime,
   formatTitleSuffix,
-  hasSeatInfo,
   inlineFilterStyles,
   metadataFilterStyles,
   normalizeAgeRatingFilter,
@@ -306,10 +304,9 @@ export function MovieGroupCard({
                       {showing.cinema}
                     </Box>
                   </Text>
-                  {(showing.hall || hasSeatInfo(showing)) && (
+                  {showing.hall && (
                     <Text color="gray.600" fontSize="sm">
                       {showing.hall}
-                      {hasSeatInfo(showing) ? ` (${formatSeats(showing)})` : ''}
                     </Text>
                   )}
                   <Box display={{ base: 'block', md: 'none' }} mt="1">

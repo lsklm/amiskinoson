@@ -32,6 +32,10 @@ interface SchedulePayload {
     status: string;
     error?: string;
     count: number;
+    cinemas?: Array<{
+      name: string;
+      count: number;
+    }>;
   }>;
 }
 
@@ -98,6 +102,22 @@ function ensureShowingCity(showing) {
     city: showing.city || cityForCinema(showing.cinema),
     language: showing.language || "inglise",
   };
+}
+
+function countShowingsByCinema(showings) {
+  const counts = new Map<string, number>();
+
+  showings.forEach((showing) => {
+    if (!showing.cinema) {
+      return;
+    }
+
+    counts.set(showing.cinema, (counts.get(showing.cinema) ?? 0) + 1);
+  });
+
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((left, right) => left.name.localeCompare(right.name, "et"));
 }
 
 function hasMissingImdbRating(showings) {
@@ -194,7 +214,7 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
-      `showings:v23:all:${dateKey}`,
+      `showings:v24:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
@@ -232,6 +252,7 @@ app.get("/api/showings", async (req, res, next) => {
             status,
             error,
             count: showings.length,
+            ...(name === "apollo" ? { cinemas: countShowingsByCinema(showings) } : {}),
           })),
         };
       },

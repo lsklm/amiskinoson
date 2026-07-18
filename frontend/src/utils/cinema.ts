@@ -111,22 +111,6 @@ export function formatShowingCount(count: number) {
   return `${count} ${count === 1 ? 'seanss' : 'seanssi'}`
 }
 
-export function formatSeats(showing: Showing) {
-  if (Number.isFinite(showing.totalSeats) && Number.isFinite(showing.availableSeats)) {
-    return `${showing.availableSeats}/${showing.totalSeats}`
-  }
-
-  if (Number.isFinite(showing.totalSeats)) {
-    return `${showing.totalSeats} kokku`
-  }
-
-  return showing.availableSeats ?? 'Täpsustamisel'
-}
-
-export function hasSeatInfo(showing: Showing) {
-  return Number.isFinite(showing.totalSeats) || Number.isFinite(showing.availableSeats)
-}
-
 export function formatTitleSuffix(format?: string | null) {
   if (!format || format === '2D') {
     return ''
