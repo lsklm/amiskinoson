@@ -96,11 +96,13 @@ app.get("/api/health", (req, res) => {
 
 app.get("/api/showings", async (req, res, next) => {
   try {
+    res.set("Cache-Control", "no-store");
+
     const requestedDate = req.query.date?.toString() === "tomorrow" ? "tomorrow" : "today";
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
-      `showings:v6:all:${dateKey}`,
+      `showings:v7:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
