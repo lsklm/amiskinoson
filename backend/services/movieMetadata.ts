@@ -7,6 +7,13 @@ interface MetadataValue {
   imdbUrl: string | null;
 }
 
+interface ApolloMovieValue {
+  originalTitle: string | null;
+  posterUrl: string | null;
+  largePosterUrl: string | null;
+  trailerUrl: string | null;
+}
+
 interface MetadataCacheEntry {
   value: MetadataValue | null;
   expiresAt: number;
@@ -80,6 +87,75 @@ function metadataTitle(showing) {
 
 function cacheKey(title) {
   return title.toLocaleLowerCase("et-EE");
+}
+
+function showingTitleKeys(showing) {
+  return [
+    cleanTitle(showing.title),
+    cleanTitle(showing.originalTitle),
+    metadataTitle(showing),
+  ]
+    .filter(Boolean)
+    .map(cacheKey);
+}
+
+function apolloMovieValue(showing): ApolloMovieValue | null {
+  if (!showing.originalTitle && !showing.posterUrl && !showing.largePosterUrl && !showing.trailerUrl) {
+    return null;
+  }
+
+  return {
+    originalTitle: cleanTitle(showing.originalTitle) || null,
+    posterUrl: showing.posterUrl ?? null,
+    largePosterUrl: showing.largePosterUrl ?? null,
+    trailerUrl: showing.trailerUrl ?? null,
+  };
+}
+
+function applyApolloMovieFallback(showings) {
+  const apolloValuesByTitle = new Map<string, ApolloMovieValue>();
+
+  showings.forEach((showing) => {
+    if (showing.provider !== "apollo") {
+      return;
+    }
+
+    const apolloValue = apolloMovieValue(showing);
+
+    if (!apolloValue) {
+      return;
+    }
+
+    showingTitleKeys(showing).forEach((key) => {
+      apolloValuesByTitle.set(key, apolloValue);
+    });
+  });
+
+  if (apolloValuesByTitle.size === 0) {
+    return showings;
+  }
+
+  return showings.map((showing) => {
+    if (showing.provider === "apollo") {
+      return showing;
+    }
+
+    const apolloValue = showingTitleKeys(showing)
+      .map((key) => apolloValuesByTitle.get(key))
+      .find(Boolean);
+
+    if (!apolloValue) {
+      return showing;
+    }
+
+    return {
+      ...showing,
+      originalTitle: apolloValue.originalTitle || showing.originalTitle,
+      posterUrl: apolloValue.posterUrl || showing.posterUrl,
+      largePosterUrl: apolloValue.largePosterUrl || showing.largePosterUrl,
+      trailerUrl: apolloValue.trailerUrl || showing.trailerUrl,
+    };
+  });
 }
 
 function imdbUrl(imdbId) {
@@ -213,11 +289,13 @@ async function mapWithConcurrency(items, concurrency, mapper) {
 }
 
 export async function enrichShowingsWithMovieMetadata(showings) {
+  const showingsWithApolloFallback = applyApolloMovieFallback(showings);
+
   if (!process.env.OMDB_API_KEY) {
-    return showings;
+    return showingsWithApolloFallback;
   }
 
-  const titles = [...new Set(showings.map(metadataTitle).filter(Boolean))];
+  const titles = [...new Set(showingsWithApolloFallback.map(metadataTitle).filter(Boolean))];
   const entries = await mapWithConcurrency(titles, 4, async (title) => [
     cacheKey(title),
     await fetchOmdbMetadata(title),
@@ -226,7 +304,7 @@ export async function enrichShowingsWithMovieMetadata(showings) {
 
   const metadataByShowingTitle = new Map();
 
-  showings.forEach((showing) => {
+  showingsWithApolloFallback.forEach((showing) => {
     const metadata = metadataByTitle.get(cacheKey(metadataTitle(showing)));
 
     if (metadata && showing.title) {
@@ -239,7 +317,7 @@ export async function enrichShowingsWithMovieMetadata(showings) {
     }
   });
 
-  return showings.map((showing) => {
+  return showingsWithApolloFallback.map((showing) => {
     const metadata =
       metadataByShowingTitle.get(cacheKey(cleanTitle(showing.title))) ??
       metadataByTitle.get(cacheKey(metadataTitle(showing)));

@@ -164,7 +164,7 @@ function normalizedMovieTitleKey(value?: string | null) {
 function normalizedMovieFormatKey(value?: string | null) {
   const normalizedFormat = value?.trim().toLocaleUpperCase('et-EE')
 
-  return !normalizedFormat || normalizedFormat === '2D' ? null : normalizedFormat
+  return !normalizedFormat || ['2D', '4K'].includes(normalizedFormat) ? null : normalizedFormat
 }
 
 export function movieKey(showing: Showing) {
