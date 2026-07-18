@@ -12,7 +12,7 @@ import { getKoitSchedule } from "./scrapers/koit.js";
 import { getRakvereSchedule } from "./scrapers/rakvere.js";
 import { getSoprusSchedule } from "./scrapers/soprus.js";
 import { getViimsiSchedule } from "./scrapers/viimsi.js";
-import { getCached } from "./services/cache.js";
+import { getCached, getCacheEntries } from "./services/cache.js";
 import { enrichShowingsWithMovieMetadata } from "./services/movieMetadata.js";
 
 const app = express();
@@ -71,12 +71,35 @@ function ensureShowingCity(showing) {
   };
 }
 
-async function scrapeSource(name, load) {
+function hasMissingImdbRating(showings) {
+  return showings.some(
+    (showing) =>
+      (showing.imdbId || showing.imdbUrl) &&
+      (showing.imdbRating === null || showing.imdbRating === undefined || showing.imdbRating === ""),
+  );
+}
+
+async function refreshMissingMovieMetadata(showings) {
+  if (!hasMissingImdbRating(showings)) {
+    return showings;
+  }
+
+  return enrichShowingsWithMovieMetadata(showings);
+}
+
+async function scrapeCachedSource(name, dateKey, load, refresh) {
   try {
+    const { value, cache } = await getCached<any[]>(
+      `source:v1:${name}:${dateKey}`,
+      scheduleTtlMs,
+      load,
+      { refresh, staleOnError: true },
+    );
+
     return {
       name,
-      status: "ok",
-      showings: await load(),
+      status: cache === "hit" && refresh ? "stale" : "ok",
+      showings: value,
     };
   } catch (error) {
     console.error(`${name} scraper failed`, error);
@@ -88,6 +111,31 @@ async function scrapeSource(name, load) {
       showings: [],
     };
   }
+}
+
+function hasTallinnApollo(showings) {
+  return showings.some((showing) => cityForCinema(showing.cinema) === "Tallinn");
+}
+
+async function bestHistoricalApolloShowings(dateKey, currentShowings) {
+  if (hasTallinnApollo(currentShowings)) {
+    return currentShowings;
+  }
+
+  const historicalApollo = (await getCacheEntries())
+    .filter(([key]) => key.startsWith("showings:") && key.endsWith(`:all:${dateKey}`))
+    .map(([, entry]) => {
+      const showings = (entry.value as any)?.showings ?? [];
+
+      return {
+        updatedAt: entry.updatedAt ?? 0,
+        showings: showings.filter((showing) => showing.provider === "apollo"),
+      };
+    })
+    .filter(({ showings }) => showings.length > currentShowings.length && hasTallinnApollo(showings))
+    .sort((left, right) => right.updatedAt - left.updatedAt)[0]?.showings;
+
+  return historicalApollo ?? currentShowings;
 }
 
 app.use(cors());
@@ -104,20 +152,30 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
-      `showings:v11:all:${dateKey}`,
+      `showings:v22:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
-          scrapeSource("apollo", () => getApolloRegionalSchedule(apolloDateFromKey(dateKey))),
-          scrapeSource("artis", () => getArtisSchedule(apolloDateFromKey(dateKey))),
-          scrapeSource("cinamon", () => getCinamonKosmosSchedule(dateKey)),
-          scrapeSource("elektriteater", () => getElektriteaterSchedule(dateKey)),
-          scrapeSource("hiiumaa", () => getHiiumaaSchedule(dateKey)),
-          scrapeSource("koit", () => getKoitSchedule(dateKey)),
-          scrapeSource("rakvere", () => getRakvereSchedule(dateKey)),
-          scrapeSource("soprus", () => getSoprusSchedule(dateKey)),
-          scrapeSource("viimsi", () => getViimsiSchedule(apolloDateFromKey(dateKey))),
+          scrapeCachedSource("apollo", dateKey, () => getApolloRegionalSchedule(apolloDateFromKey(dateKey)), refresh),
+          scrapeCachedSource("artis", dateKey, () => getArtisSchedule(apolloDateFromKey(dateKey)), refresh),
+          scrapeCachedSource("cinamon", dateKey, () => getCinamonKosmosSchedule(dateKey), refresh),
+          scrapeCachedSource("elektriteater", dateKey, () => getElektriteaterSchedule(dateKey), refresh),
+          scrapeCachedSource("hiiumaa", dateKey, () => getHiiumaaSchedule(dateKey), refresh),
+          scrapeCachedSource("koit", dateKey, () => getKoitSchedule(dateKey), refresh),
+          scrapeCachedSource("rakvere", dateKey, () => getRakvereSchedule(dateKey), refresh),
+          scrapeCachedSource("soprus", dateKey, () => getSoprusSchedule(dateKey), refresh),
+          scrapeCachedSource("viimsi", dateKey, () => getViimsiSchedule(apolloDateFromKey(dateKey)), refresh),
         ]);
+        const apolloSource = sources.find((source) => source.name === "apollo");
+
+        if (apolloSource) {
+          const showings = await bestHistoricalApolloShowings(dateKey, apolloSource.showings);
+
+          if (showings !== apolloSource.showings) {
+            apolloSource.showings = showings;
+            apolloSource.status = "stale";
+          }
+        }
 
         const showings = onlySelectedDate(
           sources.flatMap((source) => source.showings),
@@ -136,7 +194,9 @@ app.get("/api/showings", async (req, res, next) => {
       },
       { refresh },
     );
-    const showings = (Array.isArray(value) ? value : value.showings).map(ensureShowingCity);
+    const showings = await refreshMissingMovieMetadata(
+      (Array.isArray(value) ? value : value.showings).map(ensureShowingCity),
+    );
     const sources = Array.isArray(value) ? [] : value.sources;
 
     res.json({

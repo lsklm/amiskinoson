@@ -42,13 +42,17 @@ export interface ImageSelection {
 
 export interface UrlFilters {
   date: 'today' | 'tomorrow'
+  viewMode: ViewMode
   search: string
+  exactMovieKey: string | null
   city: string
   cinema: string
   language: string
   ageRating: string
   imdbRating: string
 }
+
+export type ViewMode = 'showings' | 'movies'
 
 export const emptyShowings: Showing[] = []
 
@@ -109,7 +113,7 @@ export function formatShowingCount(count: number) {
 
 export function formatSeats(showing: Showing) {
   if (Number.isFinite(showing.totalSeats) && Number.isFinite(showing.availableSeats)) {
-    return `${showing.totalSeats}/${showing.availableSeats}`
+    return `${showing.availableSeats}/${showing.totalSeats}`
   }
 
   if (Number.isFinite(showing.totalSeats)) {
@@ -132,6 +136,10 @@ export function formatTitleSuffix(format?: string | null) {
 }
 
 export function formatImdbRating(value?: string | number | null) {
+  if (value === null || value === undefined || value === '') {
+    return null
+  }
+
   const rating = Number(value)
 
   if (!Number.isFinite(rating)) {
@@ -206,6 +214,7 @@ export const knownCinemaLocations = [
 ]
 
 const citySlugs = new Map([
+  ['koik', 'all'],
   ['johvi', 'Jõhvi'],
   ['kardla', 'Kärdla'],
   ['keila', 'Keila'],
@@ -221,6 +230,12 @@ const citySlugs = new Map([
 ])
 
 const cityNamesToSlugs = new Map([...citySlugs.entries()].map(([slug, city]) => [city, slug]))
+const viewSlugs = new Map<string, ViewMode>([
+  ['seansid', 'showings'],
+  ['filmid', 'movies'],
+])
+const viewModesToSlugs = new Map([...viewSlugs.entries()].map(([slug, viewMode]) => [viewMode, slug]))
+const allCitiesSlug = 'koik'
 
 function pathSegments() {
   return window.location.pathname
@@ -229,8 +244,24 @@ function pathSegments() {
     .filter(Boolean)
 }
 
+function pathViewMode() {
+  const viewSegment = pathSegments().find((segment) =>
+    viewSlugs.has(decodeURIComponent(segment).toLocaleLowerCase('et-EE')),
+  )
+
+  if (!viewSegment) {
+    return null
+  }
+
+  return viewSlugs.get(decodeURIComponent(viewSegment).toLocaleLowerCase('et-EE')) ?? null
+}
+
 function cityFromPath() {
-  const citySegment = pathSegments().find((segment) => segment !== 'homme')
+  const citySegment = pathSegments().find((segment) => {
+    const normalizedSegment = decodeURIComponent(segment).toLocaleLowerCase('et-EE')
+
+    return normalizedSegment !== 'homme' && !viewSlugs.has(normalizedSegment)
+  })
 
   if (!citySegment) {
     return null
@@ -243,9 +274,10 @@ function pathIncludesTomorrow() {
   return pathSegments().includes('homme')
 }
 
-function cityPath(city: string, selectedDate: 'today' | 'tomorrow') {
-  const citySlug = cityNamesToSlugs.get(city)
-  const segments = [citySlug, selectedDate === 'tomorrow' ? 'homme' : null].filter(Boolean)
+function cityPath(city: string, selectedDate: 'today' | 'tomorrow', viewMode: ViewMode) {
+  const citySlug = city === 'all' ? allCitiesSlug : cityNamesToSlugs.get(city)
+  const viewSlug = viewModesToSlugs.get(viewMode)
+  const segments = [viewSlug, citySlug, selectedDate === 'tomorrow' ? 'homme' : null].filter(Boolean)
 
   return segments.length > 0 ? `/${segments.join('/')}` : '/'
 }
@@ -288,10 +320,14 @@ export function getUrlFilters(): UrlFilters {
   const queryDate = params.get('date')
   const date = pathIncludesTomorrow() || queryDate === 'tomorrow' ? 'tomorrow' : 'today'
   const pathCity = cityFromPath()
+  const queryView = params.get('vaade') ?? params.get('view')
+  const viewMode = pathViewMode() ?? (queryView === 'filmid' || queryView === 'movies' ? 'movies' : 'showings')
 
   return {
     date,
+    viewMode,
     search: params.get('otsi') ?? params.get('q') ?? '',
+    exactMovieKey: params.get('film'),
     city: pathCity ?? params.get('linn') ?? defaultCity,
     cinema: params.get('cinema') ?? 'all',
     language: params.get('keel') ?? params.get('language') ?? 'all',
@@ -300,9 +336,11 @@ export function getUrlFilters(): UrlFilters {
   }
 }
 
-export function buildFilterUrl({ selectedDate, search, city, cinema, language, ageRating, imdbRating }: {
+export function buildFilterUrl({ selectedDate, viewMode, search, exactMovieKey, city, cinema, language, ageRating, imdbRating }: {
   selectedDate: 'today' | 'tomorrow'
+  viewMode: ViewMode
   search: string
+  exactMovieKey?: string | null
   city: string
   cinema: string
   language: string
@@ -311,12 +349,14 @@ export function buildFilterUrl({ selectedDate, search, city, cinema, language, a
 }) {
   const params = new URLSearchParams()
   const trimmedSearch = search.trim()
-  const path = city === 'all'
-    ? selectedDate === 'tomorrow' ? '/homme' : '/'
-    : cityPath(city, selectedDate)
+  const path = cityPath(city, selectedDate, viewMode)
 
   if (trimmedSearch) {
     params.set('otsi', trimmedSearch)
+  }
+
+  if (exactMovieKey) {
+    params.set('film', exactMovieKey)
   }
 
   if (city !== 'all' && !cityNamesToSlugs.has(city)) {

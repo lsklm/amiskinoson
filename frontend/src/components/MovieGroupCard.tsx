@@ -20,8 +20,11 @@ export function MovieGroupCard({
   onAgeRating,
   onCinema,
   onImageSelect,
+  onLanguage,
   onSearch,
   onToggle,
+  toggleEnabled = true,
+  titleLinkEnabled = true,
 }) {
   const movie = group.movie
 
@@ -68,7 +71,7 @@ export function MovieGroupCard({
           >
             <Box as="picture" display="block" h="100%" w="100%">
               {movie.largePosterUrl && (
-                <source media="(max-width: 54.999em)" srcSet={movie.largePosterUrl} />
+                <source media="(min-width: 55em)" srcSet={movie.largePosterUrl} />
               )}
               <Image
                 alt=""
@@ -109,26 +112,41 @@ export function MovieGroupCard({
           )}
         </Box>
 
-        <Box alignSelf="center" gridColumn={{ md: '2', lg: 'auto' }} minW="0" p={{ base: 5, md: 6 }}>
+        <Box
+          alignSelf="center"
+          gridColumn={{ md: '2', lg: 'auto' }}
+          minW="0"
+          py={{ base: 3.5, md: 6 }}
+          px={{ base: 5, md: 6 }}
+        >
           <Grid
             alignItems="center"
-            gap={{ base: 3, md: 5 }}
+            columnGap={{ base: 3, md: 5 }}
+            rowGap={{ base: 1, md: 5 }}
             templateColumns={{
-              base: 'minmax(0, 1.35fr) minmax(92px, 0.65fr) minmax(88px, 0.75fr)',
-              md: 'minmax(0, 1.5fr) minmax(120px, 0.65fr) minmax(130px, 0.8fr)',
+              base: toggleEnabled
+                ? 'minmax(0, 1fr) max-content'
+                : 'minmax(0, 1fr) max-content',
+              md: toggleEnabled
+                ? 'minmax(0, 1.5fr) minmax(120px, 0.65fr) minmax(130px, 0.8fr)'
+                : 'minmax(0, 1.5fr) minmax(120px, 0.65fr) minmax(130px, 0.8fr)',
             }}
           >
             <Box minW="0">
               <Heading as="h2" fontSize="lg" lineHeight="1.18">
-                <Box
-                  aria-label={`Filtreeri filmi järgi: ${movie.title}`}
-                  as="button"
-                  onClick={() => onSearch(movie.title)}
-                  type="button"
-                  {...inlineFilterStyles()}
-                >
-                  {movie.title}
-                </Box>
+                {titleLinkEnabled ? (
+                  <Box
+                    aria-label={`Filtreeri filmi järgi: ${movie.title}`}
+                    as="button"
+                    onClick={() => onSearch(movie.title, group.key)}
+                    type="button"
+                    {...inlineFilterStyles()}
+                  >
+                    {movie.title}
+                  </Box>
+                ) : (
+                  movie.title
+                )}
                 {formatTitleSuffix(movie.format)}
                 <Box as="span" display="inline-block" w="2.5" />
                 <ImdbRatingInline rating={movie.imdbRating} url={movie.imdbUrl} />
@@ -139,21 +157,59 @@ export function MovieGroupCard({
                 </Text>
               )}
             </Box>
-            <Box color="gray.600" fontSize="sm" lineHeight="1.35" minW="0" textAlign="right">
-              <Text>
-                {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
-              </Text>
-            </Box>
-            <Text
+            <Box
               color="gray.600"
               fontSize="sm"
               lineHeight="1.35"
               minW="0"
-              overflowWrap="anywhere"
-              textAlign="right"
+              display={{ base: 'none', md: 'block' }}
+              textAlign={toggleEnabled ? 'right' : 'left'}
+              whiteSpace={{ base: 'nowrap', md: 'normal' }}
             >
-              {group.languages.length > 0 ? `Keel: ${group.languages.join(', ')}` : ''}
-            </Text>
+              <Text>
+                {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
+              </Text>
+            </Box>
+            <Box
+              color="gray.600"
+              fontSize="sm"
+              gridColumn={{ base: '2', md: 'auto' }}
+              lineHeight="1.35"
+              minW="0"
+              overflowWrap="anywhere"
+              textAlign={{ base: 'right', md: toggleEnabled ? 'right' : 'left' }}
+              whiteSpace={{ base: 'nowrap', md: 'normal' }}
+            >
+              {group.languages.length > 0 && (
+                <Text>{`Keel: ${group.languages.join(', ')}`}</Text>
+              )}
+              <Text display={{ base: 'block', md: 'none' }}>
+                {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
+              </Text>
+              {movie.ageRating && (
+                <Badge
+                  as="button"
+                  borderColor="#087553"
+                  borderRadius="full"
+                  borderWidth="1px"
+                  color="#087553"
+                  cursor="pointer"
+                  display={{ base: 'inline-flex', md: 'none' }}
+                  fontSize="xs"
+                  fontWeight="800"
+                  mt="1"
+                  onClick={() => onAgeRating(normalizeAgeRatingFilter(movie.ageRating))}
+                  px="1.5"
+                  py="0.5"
+                  type="button"
+                  variant="outline"
+                  whiteSpace="nowrap"
+                  _hover={{ bg: '#f5fbf8', borderColor: '#087553' }}
+                >
+                  {movie.ageRating}
+                </Badge>
+              )}
+            </Box>
           </Grid>
         </Box>
 
@@ -161,7 +217,7 @@ export function MovieGroupCard({
           alignItems="center"
           alignSelf="center"
           columnGap={{ base: 3, md: 3, lg: 6 }}
-          display="grid"
+          display={{ base: toggleEnabled ? 'grid' : 'none', md: 'grid' }}
           gridColumn={{ md: '2', lg: 'auto' }}
           gridTemplateColumns={{ base: 'auto 1fr', md: 'auto 1fr', lg: 'auto auto' }}
           justifyItems={{ base: 'stretch', md: 'stretch', lg: 'end' }}
@@ -177,7 +233,7 @@ export function MovieGroupCard({
               borderWidth="1px"
               color="#087553"
               cursor="pointer"
-              display="inline-flex"
+              display={{ base: 'none', md: 'inline-flex' }}
               fontSize="xs"
               fontWeight="800"
               justifySelf={{ base: 'start', md: 'start', lg: 'start' }}
@@ -192,19 +248,21 @@ export function MovieGroupCard({
               {movie.ageRating}
             </Badge>
           )}
-          <Button
-            bg={isExpanded ? '#0d9488' : '#0f9f6e'}
-            borderRadius="12px"
-            color="white"
-            fontWeight="800"
-            gridColumn={{ base: movie.ageRating ? '2' : '1 / -1', md: movie.ageRating ? '2' : '1 / -1', lg: '2' }}
-            justifySelf="end"
-            onClick={onToggle}
-            px="3.5"
-            _hover={{ bg: isExpanded ? '#0f766e' : '#087553' }}
-          >
-            {isExpanded ? 'Peida seansid' : 'Näita seansse'}
-          </Button>
+          {toggleEnabled && (
+            <Button
+              bg={isExpanded ? '#0d9488' : '#0f9f6e'}
+              borderRadius="12px"
+              color="white"
+              fontWeight="800"
+              gridColumn={{ base: movie.ageRating ? '2' : '1 / -1', md: movie.ageRating ? '2' : '1 / -1', lg: '2' }}
+              justifySelf="end"
+              onClick={onToggle}
+              px="3.5"
+              _hover={{ bg: isExpanded ? '#0f766e' : '#087553' }}
+            >
+              {isExpanded ? 'Peida seansid' : 'Näita seansse'}
+            </Button>
+          )}
         </Box>
       </Grid>
 
@@ -256,7 +314,16 @@ export function MovieGroupCard({
                   <Box display={{ base: 'block', md: 'none' }} mt="1">
                     {showing.language && (
                       <Text color="gray.600" fontSize="sm">
-                        Keel: {showing.language}
+                        Keel:{' '}
+                        <Box
+                          aria-label={`Filtreeri keele järgi: ${showing.language}`}
+                          as="button"
+                          onClick={() => onLanguage(normalizeLanguageFilter(showing.language))}
+                          type="button"
+                          {...metadataFilterStyles}
+                        >
+                          {showing.language}
+                        </Box>
                       </Text>
                     )}
                     {showing.subtitles?.length > 0 && (
@@ -267,7 +334,20 @@ export function MovieGroupCard({
                   </Box>
                 </Box>
                 <Box display={{ base: 'none', md: 'block' }} minW="0">
-                  {showing.language && <Text fontSize="sm">Keel: {showing.language}</Text>}
+                  {showing.language && (
+                    <Text fontSize="sm">
+                      Keel:{' '}
+                      <Box
+                        aria-label={`Filtreeri keele järgi: ${showing.language}`}
+                        as="button"
+                        onClick={() => onLanguage(normalizeLanguageFilter(showing.language))}
+                        type="button"
+                        {...metadataFilterStyles}
+                      >
+                        {showing.language}
+                      </Box>
+                    </Text>
+                  )}
                   {showing.subtitles?.length > 0 && (
                     <Text color="gray.600" display={{ lg: 'none' }} fontSize="sm" whiteSpace="nowrap">
                       Subtiitrid: {showing.subtitles.join(', ')}

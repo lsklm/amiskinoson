@@ -2,9 +2,11 @@ import * as cheerio from "cheerio";
 import { normalizeAgeRating } from "./ageRating.js";
 import { cityForCinema } from "./city.js";
 import { normalizeLanguage, normalizeLanguageList } from "./language.js";
+import { getCached } from "../services/cache.js";
 
 const BASE_URL = "https://www.apollokino.ee";
 const APOLLO_TIMEZONE = "Europe/Tallinn";
+const APOLLO_CACHE_TTL_MS = 60 * 60 * 1000;
 const APOLLO_THEATRE_AREA_IDS = [
   "1004", // Tallinn, all Apollo cinemas
   "1026", // Keila
@@ -178,10 +180,27 @@ export async function getApolloSchedule(theatreAreaId = "1004", date = todayForA
 }
 
 export async function getApolloRegionalSchedule(date = todayForApollo()) {
-  const scheduleGroups = await Promise.all(
-    APOLLO_THEATRE_AREA_IDS.map((theatreAreaId) => getApolloSchedule(theatreAreaId, date)),
-  );
-  const showings = scheduleGroups.flat();
+  const showings = [];
+
+  for (const theatreAreaId of APOLLO_THEATRE_AREA_IDS) {
+    try {
+      const { value } = await getCached(
+        `apollo-area:v1:${theatreAreaId}:${date}`,
+        APOLLO_CACHE_TTL_MS,
+        () => getApolloSchedule(theatreAreaId, date),
+        { staleOnError: true },
+      );
+
+      showings.push(...value);
+    } catch (error) {
+      console.warn(`Apollo theatre area ${theatreAreaId} failed`, error);
+    }
+  }
+
+  if (showings.length === 0) {
+    throw new Error("All Apollo theatre areas failed");
+  }
+
   const seen = new Set();
 
   return showings.filter((showing) => {

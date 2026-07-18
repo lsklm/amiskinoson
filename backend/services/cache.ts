@@ -9,6 +9,7 @@ interface CacheEntry<T = unknown> {
 
 interface CacheOptions {
   refresh?: boolean;
+  staleOnError?: boolean;
 }
 
 const cache = new Map<string, CacheEntry>();
@@ -70,7 +71,18 @@ export async function getCached<T>(
     return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null };
   }
 
-  const value = await load();
+  let value: T;
+
+  try {
+    value = await load();
+  } catch (error) {
+    if (options.staleOnError && cached) {
+      return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null };
+    }
+
+    throw error;
+  }
+
   cache.set(key, {
     value,
     expiresAt: now + ttlMs,
@@ -79,4 +91,10 @@ export async function getCached<T>(
   await saveCache();
 
   return { value, cache: options.refresh ? "refresh" : "miss", updatedAt: now };
+}
+
+export async function getCacheEntries() {
+  await loadCache();
+
+  return [...cache.entries()];
 }

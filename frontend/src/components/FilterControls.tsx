@@ -127,6 +127,7 @@ export function FilterControls({
   language,
   languages,
   search,
+  searchInputRef,
   selectedDate,
   setAgeRating,
   setCinema,
@@ -262,6 +263,7 @@ export function FilterControls({
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Filmi pealkiri"
               pr="11"
+              ref={searchInputRef}
               value={search}
               w="100%"
             />

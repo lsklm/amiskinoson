@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Heading,
+  Link,
   Text,
 } from '@chakra-ui/react'
 import { getShowings } from './api/cinemaApi'
@@ -42,12 +43,13 @@ function matchesSelectedCity(showingCity, selectedCity) {
 function App() {
   const [selectedDate, setSelectedDate] = useState(() => getUrlFilters().date)
   const [search, setSearch] = useState(() => getUrlFilters().search)
+  const [exactMovieKey, setExactMovieKey] = useState(() => getUrlFilters().exactMovieKey)
   const [city, setCity] = useState(() => getUrlFilters().city)
   const [cinema, setCinema] = useState(() => getUrlFilters().cinema)
   const [language, setLanguage] = useState(() => normalizeLanguageFilter(getUrlFilters().language))
   const [ageRating, setAgeRating] = useState(() => normalizeAgeRatingFilter(getUrlFilters().ageRating))
   const [imdbRating, setImdbRating] = useState(() => normalizeImdbRatingFilter(getUrlFilters().imdbRating))
-  const [viewMode, setViewMode] = useState('showings')
+  const [viewMode, setViewMode] = useState(() => getUrlFilters().viewMode)
   const [expandedMovieKeys, setExpandedMovieKeys] = useState(() => new Set())
   const [selectedImage, setSelectedImage] = useState(null)
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
@@ -55,6 +57,8 @@ function App() {
   const [loadError, setLoadError] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isFetching, setIsFetching] = useState(false)
+  const searchInputRef = useRef(null)
+  const didSyncInitialUrlRef = useRef(false)
   const requestIdRef = useRef(0)
 
   const loadShowings = useCallback(async (date, options = {}) => {
@@ -92,13 +96,33 @@ function App() {
   }, [loadShowings, selectedDate])
 
   useEffect(() => {
-    const nextUrl = buildFilterUrl({ selectedDate, search, city, cinema, language, ageRating, imdbRating })
+    searchInputRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  useEffect(() => {
+    const nextUrl = buildFilterUrl({
+      selectedDate,
+      viewMode,
+      search,
+      exactMovieKey,
+      city,
+      cinema,
+      language,
+      ageRating,
+      imdbRating,
+    })
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
 
     if (nextUrl !== currentUrl) {
-      window.history.replaceState(null, '', nextUrl)
+      if (didSyncInitialUrlRef.current) {
+        window.history.pushState(null, '', nextUrl)
+      } else {
+        window.history.replaceState(null, '', nextUrl)
+      }
     }
-  }, [ageRating, cinema, city, imdbRating, language, search, selectedDate])
+
+    didSyncInitialUrlRef.current = true
+  }, [ageRating, cinema, city, exactMovieKey, imdbRating, language, search, selectedDate, viewMode])
 
   useEffect(() => {
     function handlePopState() {
@@ -106,11 +130,13 @@ function App() {
 
       setSelectedDate(filters.date)
       setSearch(filters.search)
+      setExactMovieKey(filters.exactMovieKey)
       setCity(filters.city)
       setCinema(filters.cinema)
       setLanguage(normalizeLanguageFilter(filters.language))
       setAgeRating(normalizeAgeRatingFilter(filters.ageRating))
       setImdbRating(normalizeImdbRatingFilter(filters.imdbRating))
+      setViewMode(filters.viewMode)
     }
 
     window.addEventListener('popstate', handlePopState)
@@ -199,6 +225,7 @@ function App() {
   function clearFilters() {
     setSelectedDate('today')
     setSearch('')
+    setExactMovieKey(null)
     setCity(defaultCity)
     setCinema('all')
     setLanguage('all')
@@ -222,9 +249,11 @@ function App() {
         imdbRating === 'all' ||
         (Number.isFinite(showingImdbRating) && showingImdbRating >= minimumImdbRating)
       const matchesSearch =
-        !normalizedSearch ||
-        showing.title.toLowerCase().includes(normalizedSearch) ||
-        showing.originalTitle?.toLowerCase().includes(normalizedSearch)
+        exactMovieKey
+          ? movieKey(showing) === exactMovieKey
+          : !normalizedSearch ||
+            showing.title.toLowerCase().includes(normalizedSearch) ||
+            showing.originalTitle?.toLowerCase().includes(normalizedSearch)
 
       return (
         matchesCity &&
@@ -235,7 +264,7 @@ function App() {
         matchesSearch
       )
     })
-  }, [ageRating, cinema, city, imdbRating, language, search, showingsWithFallbackAgeRatings])
+  }, [ageRating, cinema, city, exactMovieKey, imdbRating, language, search, showingsWithFallbackAgeRatings])
 
   const groupedMovies = useMemo(() => {
     const groups = new Map()
@@ -307,6 +336,22 @@ function App() {
     })
   }
 
+  function filterMovieFromShowing(title) {
+    setExactMovieKey(null)
+    setSearch(title)
+    setViewMode('movies')
+  }
+
+  function filterMovieGroup(title, key) {
+    setExactMovieKey(key)
+    setSearch(title)
+  }
+
+  function updateSearch(value) {
+    setExactMovieKey(null)
+    setSearch(value)
+  }
+
   return (
     <Box as="main" bg="#f5fbf8" color="gray.900" minH="100vh" py={{ base: 5, md: 8 }}>
       <Box maxW="1180px" mx="auto" px={{ base: 2.5, md: 4 }}>
@@ -330,7 +375,15 @@ function App() {
               {selectedDate === 'tomorrow' ? 'Homne kinokava' : 'Tänane kinokava'}
             </Text>
             <Heading as="h1" fontSize={{ base: '34px', md: '42px' }} lineHeight="1.05">
-              A mis kinos on?
+              <Link
+                color="inherit"
+                href="/"
+                textDecoration="none"
+                _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '3px' }}
+                _hover={{ color: 'inherit', textDecoration: 'none' }}
+              >
+                A mis kinos on?
+              </Link>
             </Heading>
           </Box>
           <Box
@@ -380,6 +433,7 @@ function App() {
           language={language}
           languages={languages}
           search={search}
+          searchInputRef={searchInputRef}
           selectedDate={selectedDate}
           setAgeRating={setAgeRating}
           setCinema={setCinema}
@@ -387,7 +441,7 @@ function App() {
           setImdbRating={setImdbRating}
           setIsFilterDialogOpen={setIsFilterDialogOpen}
           setLanguage={setLanguage}
-          setSearch={setSearch}
+          setSearch={updateSearch}
           setSelectedDate={setSelectedDate}
         />
 
@@ -452,7 +506,7 @@ function App() {
                       onCinema={setCinema}
                       onImageSelect={setSelectedImage}
                       onLanguage={setLanguage}
-                      onSearch={setSearch}
+                      onSearch={filterMovieFromShowing}
                       preferredMetadata={preferredMetadata}
                       showing={showing}
                     />
@@ -462,7 +516,8 @@ function App() {
             ) : (
               <Box aria-label="Filmid" as="section" display="flex" flexDirection="column" gap="2.5">
                 {groupedMovies.map((group) => {
-                  const isExpanded = expandedMovieKeys.has(group.key)
+                  const isOnlySearchMatch = search.trim() && groupedMovies.length === 1
+                  const isExpanded = isOnlySearchMatch || expandedMovieKeys.has(group.key)
 
                   return (
                     <MovieGroupCard
@@ -472,8 +527,11 @@ function App() {
                       onAgeRating={setAgeRating}
                       onCinema={setCinema}
                       onImageSelect={setSelectedImage}
-                      onSearch={setSearch}
+                      onLanguage={setLanguage}
+                      onSearch={filterMovieGroup}
                       onToggle={() => toggleMovieGroup(group.key)}
+                      toggleEnabled={!isOnlySearchMatch}
+                      titleLinkEnabled={groupedMovies.length > 1}
                     />
                   )
                 })}

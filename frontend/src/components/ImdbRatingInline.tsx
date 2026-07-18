@@ -9,17 +9,19 @@ interface ImdbRatingInlineProps {
 export function ImdbRatingInline({ rating, url }: ImdbRatingInlineProps) {
   const formattedRating = formatImdbRating(rating)
 
-  if (!formattedRating) {
+  if (!formattedRating && !url) {
     return null
   }
 
-  const content = (
+  const content = formattedRating ? (
     <>
       <Box as="span" color="#f5b301" fontWeight="900">
         {'★'}
       </Box>{' '}
       {formattedRating}
     </>
+  ) : (
+    'IMDb'
   )
 
   if (!url) {

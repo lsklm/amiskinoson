@@ -1,9 +1,10 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 
 interface MetadataValue {
   imdbId: string | null;
-  imdbRating: number;
+  imdbRating: number | null;
   imdbUrl: string | null;
 }
 
@@ -29,10 +30,14 @@ interface OmdbData {
 
 const metadataCache = new Map<string, MetadataCacheEntry>();
 const cacheTtlMs = 12 * 60 * 60 * 1000;
+const ratingsDatasetTtlMs = 24 * 60 * 60 * 1000;
 const cacheDirectory = path.join(process.cwd(), ".cache");
 const cacheFilePath = path.join(cacheDirectory, "imdb-metadata.json");
+const ratingsDatasetPath = path.join(cacheDirectory, "title.ratings.tsv.gz");
+const ratingsDatasetUrl = "https://datasets.imdbws.com/title.ratings.tsv.gz";
 let cacheLoadPromise = null;
 let cacheSavePromise = Promise.resolve();
+let ratingsDatasetPromise = null;
 
 async function loadCache() {
   if (!cacheLoadPromise) {
@@ -89,9 +94,14 @@ function cacheKey(title) {
   return title.toLocaleLowerCase("et-EE");
 }
 
+const imdbIdAliases = new Map([
+  [cacheKey("Moana (live-action)"), "tt27419466"],
+  [cacheKey("Moana"), "tt27419466"],
+  [cacheKey("The Get Out"), "tt32321803"],
+  [cacheKey("Vaiana"), "tt27419466"],
+]);
+
 const imdbTitleAliases = new Map([
-  [cacheKey("Moana (live-action)"), "Moana"],
-  [cacheKey("Vaiana"), "Moana"],
   [cacheKey("Vaiana 2"), "Moana 2"],
 ]);
 
@@ -99,6 +109,14 @@ function imdbLookupTitle(title) {
   const cleanedTitle = cleanTitle(title);
 
   return imdbTitleAliases.get(cacheKey(cleanedTitle)) ?? cleanedTitle;
+}
+
+function imdbLookupId(title) {
+  return imdbIdAliases.get(cacheKey(cleanTitle(title))) ?? null;
+}
+
+function hasMissingRating(value: MetadataValue | null) {
+  return Boolean(value?.imdbId && value.imdbRating === null);
 }
 
 function showingTitleKeys(showing) {
@@ -174,16 +192,125 @@ function imdbUrl(imdbId) {
   return imdbId ? `https://www.imdb.com/title/${imdbId}/` : null;
 }
 
-function numericMetadata(data: OmdbData) {
+function hasNoRating(value) {
+  return value === null || value === undefined || value === "";
+}
+
+async function readRatingsDatasetFile() {
+  const file = await stat(ratingsDatasetPath).catch(() => null);
+
+  if (file && Date.now() - file.mtimeMs < ratingsDatasetTtlMs) {
+    return readFile(ratingsDatasetPath);
+  }
+
+  try {
+    const response = await fetch(ratingsDatasetUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; CinemaScheduleCollector/1.0)",
+        Accept: "application/gzip,application/octet-stream,*/*",
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`IMDb ratings dataset returned ${response.status} ${response.statusText}`);
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+
+    await mkdir(cacheDirectory, { recursive: true });
+    await writeFile(ratingsDatasetPath, buffer);
+
+    return buffer;
+  } catch (error) {
+    if (file) {
+      console.warn(`IMDb ratings dataset refresh failed, using cached file: ${error.message}`);
+      return readFile(ratingsDatasetPath);
+    }
+
+    throw error;
+  }
+}
+
+async function loadRatingsDataset() {
+  if (!ratingsDatasetPromise) {
+    ratingsDatasetPromise = readRatingsDatasetFile()
+      .then((buffer) => {
+        const ratings = new Map<string, number>();
+        const rows = gunzipSync(buffer).toString("utf8").split("\n");
+
+        rows.slice(1).forEach((row) => {
+          const [imdbId, averageRating] = row.split("\t");
+          const rating = Number.parseFloat(averageRating);
+
+          if (imdbId && Number.isFinite(rating)) {
+            ratings.set(imdbId, rating);
+          }
+        });
+
+        return ratings;
+      })
+      .catch((error) => {
+        console.warn(`IMDb ratings dataset load failed: ${error.message}`);
+        return new Map<string, number>();
+      });
+  }
+
+  return ratingsDatasetPromise;
+}
+
+async function fetchImdbDatasetRating(imdbId) {
+  const ratings = await loadRatingsDataset();
+
+  return ratings.get(imdbId) ?? null;
+}
+
+async function applyKnownImdbRatings(showings) {
+  const imdbIds = [
+    ...new Set(
+      showings
+        .filter((showing) => hasNoRating(showing.imdbRating))
+        .map((showing) => showing.imdbId ?? imdbLookupId(metadataTitle(showing)))
+        .filter(Boolean),
+    ),
+  ];
+
+  if (imdbIds.length === 0) {
+    return showings;
+  }
+
+  const ratings = await loadRatingsDataset();
+
+  return showings.map((showing) => {
+    if (!hasNoRating(showing.imdbRating)) {
+      return showing;
+    }
+
+    const imdbId = showing.imdbId ?? imdbLookupId(metadataTitle(showing));
+    const imdbRating = imdbId ? ratings.get(imdbId) : null;
+
+    if (!imdbId || imdbRating === undefined) {
+      return showing;
+    }
+
+    return {
+      ...showing,
+      imdbId,
+      imdbRating,
+      imdbUrl: showing.imdbUrl ?? imdbUrl(imdbId),
+    };
+  });
+}
+
+function metadataFromOmdb(data: OmdbData) {
   const rating = Number.parseFloat(data.imdbRating);
 
-  if (data.Response !== "True" || !Number.isFinite(rating)) {
+  if (data.Response !== "True" || !data.imdbID) {
     return null;
   }
 
   return {
-    imdbId: data.imdbID ?? null,
-    imdbRating: rating,
+    imdbId: data.imdbID,
+    imdbRating: Number.isFinite(rating) ? rating : null,
     imdbUrl: imdbUrl(data.imdbID),
   };
 }
@@ -221,6 +348,26 @@ async function fetchOmdb(params: Record<string, string>) {
   return response.json() as Promise<OmdbData>;
 }
 
+async function fetchImdbRating(imdbId) {
+  const response = await fetch(imdbUrl(imdbId), {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; CinemaScheduleCollector/1.0)",
+      Accept: "text/html,application/xhtml+xml",
+      "Accept-Language": "en-US,en;q=0.9",
+    },
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const html = await response.text();
+  const match = html.match(/"aggregateRating"\s*:\s*\{[^}]*"ratingValue"\s*:\s*([0-9.]+)/);
+  const rating = Number.parseFloat(match?.[1]);
+
+  return Number.isFinite(rating) ? rating : null;
+}
+
 function bestSearchMatch(title: string, results: OmdbData["Search"] = []) {
   const expectedTitle = normalizedMatchTitle(title);
 
@@ -244,21 +391,28 @@ async function fetchOmdbMetadata(title) {
   const cached = metadataCache.get(key);
   const now = Date.now();
 
-  if (cached && cached.expiresAt > now) {
+  if (cached?.value && cached.expiresAt > now && !hasMissingRating(cached.value)) {
     return cached.value;
   }
 
   try {
     const exactData = await fetchOmdb({ t: title, type: "movie" });
-    let value = numericMetadata(exactData);
+    let value = metadataFromOmdb(exactData);
 
     if (!value) {
       const searchData = await fetchOmdb({ s: title, type: "movie" });
       const searchMatch = bestSearchMatch(title, searchData.Search);
 
       if (searchMatch?.imdbID) {
-        value = numericMetadata(await fetchOmdb({ i: searchMatch.imdbID, type: "movie" }));
+        value = metadataFromOmdb(await fetchOmdb({ i: searchMatch.imdbID, type: "movie" }));
       }
+    }
+
+    if (value?.imdbId && value.imdbRating === null) {
+      value = {
+        ...value,
+        imdbRating: await fetchImdbRating(value.imdbId) ?? await fetchImdbDatasetRating(value.imdbId),
+      };
     }
 
     metadataCache.set(key, {
@@ -278,6 +432,59 @@ async function fetchOmdbMetadata(title) {
     });
     await saveCache();
     return null;
+  }
+}
+
+async function fetchOmdbMetadataById(imdbId) {
+  const apiKey = process.env.OMDB_API_KEY;
+
+  if (!imdbId) {
+    return null;
+  }
+
+  await loadCache();
+
+  const key = cacheKey(imdbId);
+  const cached = metadataCache.get(key);
+  const now = Date.now();
+
+  if (cached?.value && cached.expiresAt > now && !hasMissingRating(cached.value)) {
+    return cached.value;
+  }
+
+  try {
+    let value = apiKey ? metadataFromOmdb(await fetchOmdb({ i: imdbId, type: "movie" })) : null;
+    const imdbRating = value?.imdbRating ?? await fetchImdbRating(imdbId) ?? await fetchImdbDatasetRating(imdbId);
+
+    value = {
+      imdbId,
+      imdbRating,
+      imdbUrl: imdbUrl(imdbId),
+    };
+
+    metadataCache.set(key, {
+      value,
+      expiresAt: now + cacheTtlMs,
+      updatedAt: now,
+    });
+    await saveCache();
+
+    return value;
+  } catch (error) {
+    console.warn(`IMDb metadata lookup failed for "${imdbId}": ${error.message}`);
+    const value = {
+      imdbId,
+      imdbRating: null,
+      imdbUrl: imdbUrl(imdbId),
+    };
+
+    metadataCache.set(key, {
+      value,
+      expiresAt: now + cacheTtlMs,
+      updatedAt: now,
+    });
+    await saveCache();
+    return value;
   }
 }
 
@@ -302,25 +509,27 @@ async function mapWithConcurrency(items, concurrency, mapper) {
 
 export async function enrichShowingsWithMovieMetadata(showings) {
   const showingsWithApolloFallback = applyApolloMovieFallback(showings);
+  const showingsWithKnownRatings = await applyKnownImdbRatings(showingsWithApolloFallback);
 
   if (!process.env.OMDB_API_KEY) {
-    return showingsWithApolloFallback;
+    return showingsWithKnownRatings;
   }
 
-  const titles = [...new Set(showingsWithApolloFallback.map(metadataTitle).filter(Boolean))];
+  const titles = [...new Set(showingsWithKnownRatings.map(metadataTitle).filter(Boolean))];
   const entries = await mapWithConcurrency(titles, 4, async (title) => {
+    const lookupId = imdbLookupId(title);
     const lookupTitle = imdbLookupTitle(title);
 
     return [
       cacheKey(title),
-      await fetchOmdbMetadata(lookupTitle),
+      lookupId ? await fetchOmdbMetadataById(lookupId) : await fetchOmdbMetadata(lookupTitle),
     ];
   });
   const metadataByTitle = new Map(entries);
 
   const metadataByShowingTitle = new Map();
 
-  showingsWithApolloFallback.forEach((showing) => {
+  showingsWithKnownRatings.forEach((showing) => {
     const metadata = metadataByTitle.get(cacheKey(metadataTitle(showing)));
 
     if (metadata && showing.title) {
@@ -333,7 +542,7 @@ export async function enrichShowingsWithMovieMetadata(showings) {
     }
   });
 
-  return showingsWithApolloFallback.map((showing) => {
+  return applyKnownImdbRatings(showingsWithKnownRatings.map((showing) => {
     const metadata =
       metadataByShowingTitle.get(cacheKey(cleanTitle(showing.title))) ??
       metadataByTitle.get(cacheKey(metadataTitle(showing)));
@@ -346,5 +555,5 @@ export async function enrichShowingsWithMovieMetadata(showings) {
       ...showing,
       ...metadata,
     };
-  });
+  }));
 }

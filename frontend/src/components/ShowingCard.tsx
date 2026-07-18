@@ -39,22 +39,23 @@ export function ShowingCard({
       borderColor="gray.300"
       borderRadius="lg"
       borderWidth="1px"
-      columnGap={{ lg: 3 }}
+      columnGap={{ base: 4, lg: 3 }}
       key={showingKey(showing)}
       overflow="hidden"
+      rowGap={{ base: 0, lg: 0 }}
       templateColumns={{
-        base: '88px minmax(0, 1fr)',
+        base: '144px 62px minmax(0, 1fr)',
         md: 'minmax(300px, 36vw) minmax(0, 1fr) auto',
         lg: '160px 8px 72px minmax(220px, 1fr) 340px 210px 14px',
       }}
-      templateRows={{ md: 'auto auto', lg: 'auto' }}
+      templateRows={{ base: 'auto auto auto', md: 'auto auto', lg: 'auto' }}
     >
       <Box
         alignSelf="stretch"
-        aspectRatio={{ base: '16 / 9', md: '16 / 9', lg: 'auto' }}
-        gridColumn={{ base: '1 / -1', md: '1', lg: 'auto' }}
-        gridRow={{ md: '1 / 3', lg: 'auto' }}
-        h={{ base: 'auto', md: '100%', lg: '100%' }}
+        aspectRatio={{ md: '16 / 9', lg: 'auto' }}
+        gridColumn={{ base: '1', md: '1', lg: 'auto' }}
+        gridRow={{ base: '1 / -1', md: '1 / 3', lg: 'auto' }}
+        h="100%"
         minH={{ lg: '90px' }}
         overflow="hidden"
         position="relative"
@@ -77,13 +78,13 @@ export function ShowingCard({
           _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '-3px' }}
         >
           <Box as="picture" display="block" h="100%" w="100%">
-            {largePosterUrl && <source media="(max-width: 54.999em)" srcSet={largePosterUrl} />}
+            {largePosterUrl && <source media="(min-width: 55em)" srcSet={largePosterUrl} />}
             <Image
               alt=""
-              aspectRatio="16 / 9"
-              h={{ base: '100%', md: '100%', lg: '100%' }}
+              h="100%"
               loading="lazy"
               objectFit="cover"
+              objectPosition="center"
               src={posterUrl || largePosterUrl || '/favicon.svg'}
               transition="transform 0.16s ease"
               w="100%"
@@ -97,19 +98,19 @@ export function ShowingCard({
             aria-label={`Vaata treilerit: ${displayTitle}`}
             bg="blackAlpha.700"
             borderRadius="full"
-            bottom="2"
+            bottom={{ base: '2', md: '2' }}
             color="white"
             display="flex"
-            fontSize="md"
+            fontSize={{ base: 'xs', md: 'md' }}
             fontWeight="900"
-            h="38px"
+            h={{ base: '32px', md: '38px' }}
             href={trailerUrl}
             justifyContent="center"
             position="absolute"
-            right="2"
+            right={{ base: '2', md: '2' }}
             target="_blank"
             textDecoration="none"
-            w="38px"
+            w={{ base: '32px', md: '38px' }}
             zIndex="1"
             _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '2px' }}
             _hover={{ bg: '#0f9f6e', color: 'white', textDecoration: 'none' }}
@@ -125,32 +126,32 @@ export function ShowingCard({
         dateTime={showing.startsAt}
         display="grid"
         gap="0"
-        gridColumn={{ base: '1', md: '2', lg: '3' }}
-        gridRow={{ md: '1', lg: 'auto' }}
-        pb={{ base: 4, md: 3, lg: 2.5 }}
-        pl={{ base: 8, md: 8, lg: 0 }}
-        pr={{ base: 8, md: 8, lg: 6 }}
-        pt={{ base: 23, md: 8, lg: 2.5 }}
+        gridColumn={{ base: '2', md: '2', lg: '3' }}
+        gridRow={{ base: '1', md: '1', lg: 'auto' }}
+        pb={{ base: 2, md: 3, lg: 2.5 }}
+        pl={{ base: 0, md: 8, lg: 0 }}
+        pr={{ base: 0, md: 8, lg: 6 }}
+        pt={{ base: 4, md: 8, lg: 2.5 }}
       >
-        <Text as="strong" fontSize="2xl" lineHeight="1">
+        <Text as="strong" fontSize={{ base: 'xl', md: '2xl' }} lineHeight="1">
           {formatTime(showing.startsAt)}
         </Text>
-        <Text color="gray.600" fontSize="sm">
+        <Text color="gray.600" fontSize={{ base: 'xs', md: 'sm' }}>
           {formatDate(showing.startsAt)}
         </Text>
       </Box>
 
       <Box
         alignSelf="center"
-        gridColumn={{ base: '2', md: '2', lg: '4' }}
-        gridRow={{ md: '1', lg: 'auto' }}
+        gridColumn={{ base: '3', md: '2', lg: '4' }}
+        gridRow={{ base: '1', md: '1', lg: 'auto' }}
         minW="0"
-        pb={{ base: 4, md: 3, lg: 2.5 }}
-        pl={{ base: 8, md: '132px', lg: 0 }}
-        pr={{ base: 8, md: 8, lg: 0 }}
-        pt={{ base: 23, md: 8, lg: 2.5 }}
+        pb={{ base: 2, md: 3, lg: 2.5 }}
+        pl={{ base: 0, md: '132px', lg: 0 }}
+        pr={{ base: 4, md: 8, lg: 0 }}
+        pt={{ base: 4, md: 8, lg: 2.5 }}
       >
-        <Heading as="h2" fontSize="lg" lineHeight="1.18">
+        <Heading as="h2" fontSize={{ base: 'md', md: 'lg' }} lineHeight="1.18">
           <Box
             aria-label={`Filtreeri filmi järgi: ${displayTitle}`}
             as="button"
@@ -165,7 +166,7 @@ export function ShowingCard({
           <ImdbRatingInline rating={displayImdbRating} url={displayImdbUrl} />
         </Heading>
         {displayOriginalTitle && (
-          <Box color="gray.600" display="grid" fontSize="sm" gap="0.5" mt="0.5">
+          <Box color="gray.600" display="grid" fontSize={{ base: 'xs', md: 'sm' }} gap="0.5" mt="0.5">
             <Text>{displayOriginalTitle}</Text>
           </Box>
         )}
@@ -175,11 +176,12 @@ export function ShowingCard({
         alignItems="center"
         alignSelf="center"
         gap={{ base: 4, md: 6, lg: 7 }}
-        gridColumn={{ base: '1 / -1', md: '2', lg: '5' }}
-        gridRow={{ md: '2', lg: 'auto' }}
+        gridColumn={{ base: '2 / -1', md: '2', lg: '5' }}
+        gridRow={{ base: '2', md: '2', lg: 'auto' }}
         pb={{ base: 0, md: 8, lg: 2.5 }}
-        pt={{ base: 0, md: 3, lg: 2.5 }}
-        px={{ base: 8, md: 8, lg: 0 }}
+        pt={{ base: 2, md: 3, lg: 2.5 }}
+        pl={{ base: 0, md: 8, lg: 0 }}
+        pr={{ base: 4, md: 8, lg: 0 }}
         templateColumns={{ base: '1fr 1fr', md: 'minmax(170px, 1.2fr) minmax(0, 1fr)' }}
       >
         <Box>
@@ -219,7 +221,7 @@ export function ShowingCard({
               </Text>
             )}
             {showing.subtitles?.length > 0 && (
-              <Text color="gray.600" fontSize="sm" mt="0" whiteSpace="nowrap">
+              <Text color="gray.600" fontSize="sm" mt="0" overflowWrap="anywhere">
                 Subtiitrid: {showing.subtitles.join(', ')}
               </Text>
             )}
@@ -233,13 +235,14 @@ export function ShowingCard({
         alignSelf="center"
         display={{ base: 'grid', md: 'grid', lg: 'flex' }}
         gap={{ base: 5, md: 4, lg: 5 }}
-        gridColumn={{ base: '1 / -1', md: '3', lg: '6' }}
-        gridRow={{ md: '1 / 3', lg: 'auto' }}
+        gridColumn={{ base: '2 / -1', md: '3', lg: '6' }}
+        gridRow={{ base: '3', md: '1 / 3', lg: 'auto' }}
         justifyContent={{ base: 'stretch', lg: 'flex-end' }}
         justifyItems={{ base: 'stretch', md: 'end', lg: 'end' }}
-        pb={{ base: 23, md: 8, lg: 2.5 }}
+        pb={{ base: 4, md: 8, lg: 2.5 }}
         pt={{ base: 4, md: 8, lg: 2.5 }}
-        px={{ base: 8, md: 8, lg: 0 }}
+        pl={{ base: 0, md: 8, lg: 0 }}
+        pr={{ base: 4, md: 8, lg: 0 }}
         templateColumns={{ base: '1fr 1fr', md: 'auto', lg: 'none' }}
         templateRows={{ md: 'auto auto', lg: 'none' }}
         w="100%"
