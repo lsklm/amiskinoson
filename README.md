@@ -7,6 +7,7 @@ The app collects current schedules from:
 - Apollo Kino regional cinemas
 - Artis
 - Cinamon Kosmos
+- Hiiumaa Kino
 - Kino Koit
 - Kino Sõprus
 - Rakvere Teatrikino

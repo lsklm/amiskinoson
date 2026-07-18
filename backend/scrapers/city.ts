@@ -15,6 +15,10 @@ export function cityForCinema(cinema) {
     return "Tõrva";
   }
 
+  if (cinema === "Hiiumaa Kino") {
+    return "Hiiumaa";
+  }
+
   if (cinema === "Rakvere Teatrikino") {
     return "Rakvere";
   }
