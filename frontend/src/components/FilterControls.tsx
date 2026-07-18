@@ -393,6 +393,7 @@ export function FilterControls({
             <ClearIcon />
           </IconButton>
         </Box>
+
       </Grid>
 
       {activeFilterChips.length > 0 && (

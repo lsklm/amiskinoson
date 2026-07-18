@@ -4,9 +4,18 @@ import {
   Badge,
   Box,
   Button,
+  CloseButton,
+  DialogBackdrop,
+  DialogCloseTrigger,
+  DialogContent,
+  DialogPositioner,
+  DialogRoot,
+  DialogTitle,
   Grid,
   Heading,
+  IconButton,
   Link,
+  Portal,
   Text,
 } from '@chakra-ui/react'
 import { getShowings } from './api/cinemaApi'
@@ -62,6 +71,23 @@ function sourceCountKey(sourceName, cinemaName = null) {
   return cinemaName ? `${sourceName}:${cinemaName}` : sourceName
 }
 
+function InfoIcon() {
+  return (
+    <Box
+      aria-hidden="true"
+      as="svg"
+      boxSize="4"
+      color="currentColor"
+      fill="none"
+      viewBox="0 0 20 20"
+    >
+      <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="2" />
+      <path d="M10 9v5" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+      <circle cx="10" cy="6" fill="currentColor" r="1" />
+    </Box>
+  )
+}
+
 function sourceStatusLabel(status) {
   if (status === 'error') {
     return 'viga'
@@ -99,6 +125,7 @@ function App() {
   const [expandedMovieKeys, setExpandedMovieKeys] = useState(() => new Set())
   const [selectedImage, setSelectedImage] = useState(null)
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
+  const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false)
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -508,6 +535,23 @@ function App() {
             gap="1.5"
             justifyContent="flex-end"
           >
+            <IconButton
+              aria-label="Näita allikate infot"
+              bg="transparent"
+              borderColor="transparent"
+              borderRadius="12px"
+              borderWidth="1px"
+              color="#064e3b"
+              h={{ base: '38px', md: '42px' }}
+              minW={{ base: '38px', md: '42px' }}
+              onClick={() => setIsDiagnosticsOpen(true)}
+              variant="ghost"
+              w={{ base: '38px', md: '42px' }}
+              _focusVisible={{ borderColor: '#0d9488', boxShadow: '0 0 0 3px rgba(13, 148, 136, 0.3)' }}
+              _hover={{ bg: '#dffcf2', borderColor: '#0d9488' }}
+            >
+              <InfoIcon />
+            </IconButton>
             {[
               ['showings', 'Seansid'],
               ['movies', 'Filmid'],
@@ -598,73 +642,6 @@ function App() {
               </Text>
               <Text textAlign="right">Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}</Text>
             </Box>
-            {sourceDiagnostics.length > 0 && (
-              <Box
-                bg="white"
-                borderColor="gray.300"
-                borderRadius="lg"
-                borderWidth="1px"
-                mb="3.5"
-                p={{ base: 3, md: 4 }}
-              >
-                <Grid
-                  gap="2"
-                  templateColumns={{
-                    base: '1fr',
-                    md: 'repeat(3, minmax(0, 1fr))',
-                    lg: 'repeat(5, minmax(0, 1fr))',
-                  }}
-                >
-                  {sourceDiagnostics.map((source) => {
-                    const visibleCount = visibleSourceCounts.get(source.key) ?? 0
-                    const filteredCount = filteredSourceCounts.get(source.key) ?? 0
-
-                    return (
-                      <Box
-                        bg="#f5fbf8"
-                        borderColor="gray.200"
-                        borderRadius="md"
-                        borderWidth="1px"
-                        key={source.key}
-                        minW="0"
-                        p="2.5"
-                      >
-                        <Box alignItems="center" display="flex" gap="2" justifyContent="space-between">
-                          <Text fontSize="sm" fontWeight="800" minW="0">
-                            {source.label}
-                          </Text>
-                          <Badge
-                            colorPalette={sourceStatusColor(source.status)}
-                            flexShrink="0"
-                            variant="subtle"
-                          >
-                            {sourceStatusLabel(source.status)}
-                          </Badge>
-                        </Box>
-                        <Text color="gray.600" fontSize="sm" mt="1">
-                          {formatShowingCount(filteredCount)} filtris
-                        </Text>
-                        {visibleCount !== filteredCount && (
-                          <Text color="gray.500" fontSize="xs">
-                            {formatShowingCount(visibleCount)} nähtaval
-                          </Text>
-                        )}
-                        {source.count !== visibleCount && (
-                          <Text color="gray.500" fontSize="xs">
-                            {formatShowingCount(source.count)} kokku
-                          </Text>
-                        )}
-                        {source.error && (
-                          <Text color="red.600" fontSize="xs" mt="1" overflowWrap="anywhere">
-                            {source.error}
-                          </Text>
-                        )}
-                      </Box>
-                    )
-                  })}
-                </Grid>
-              </Box>
-            )}
             {filteredShowings.length === 0 ? (
               <Box
                 bg="white"
@@ -722,6 +699,94 @@ function App() {
           </>
         )}
       </Box>
+
+      <DialogRoot
+        lazyMount
+        onOpenChange={(details) => setIsDiagnosticsOpen(details.open)}
+        open={isDiagnosticsOpen}
+      >
+        <Portal>
+          <DialogBackdrop bg="blackAlpha.500" />
+          <DialogPositioner p={{ base: 3, md: 6 }}>
+            <DialogContent
+              bg="white"
+              borderRadius="16px"
+              maxH="min(760px, calc(100vh - 48px))"
+              maxW="1040px"
+              overflow="hidden"
+              p="0"
+              w="100%"
+            >
+              <Box alignItems="center" borderBottomColor="gray.200" borderBottomWidth="1px" display="flex" justifyContent="space-between" px="4" py="3">
+                <DialogTitle fontSize="lg" fontWeight="800">
+                  Allikad
+                </DialogTitle>
+                <DialogCloseTrigger asChild>
+                  <CloseButton aria-label="Sulge allikate info" />
+                </DialogCloseTrigger>
+              </Box>
+              <Box bg="#f5fbf8" overflowY="auto" p={{ base: 3, md: 4 }}>
+                <Grid
+                  gap="2"
+                  templateColumns={{
+                    base: '1fr',
+                    md: 'repeat(3, minmax(0, 1fr))',
+                    lg: 'repeat(4, minmax(0, 1fr))',
+                  }}
+                >
+                  {sourceDiagnostics.map((source) => {
+                    const visibleCount = visibleSourceCounts.get(source.key) ?? 0
+                    const filteredCount = filteredSourceCounts.get(source.key) ?? 0
+
+                    return (
+                      <Box
+                        bg="white"
+                        borderColor="gray.200"
+                        borderRadius="md"
+                        borderWidth="1px"
+                        key={source.key}
+                        minW="0"
+                        p="2.5"
+                      >
+                        <Box alignItems="center" display="flex" gap="2" justifyContent="space-between">
+                          <Text fontSize="sm" fontWeight="800" minW="0">
+                            {source.label}
+                          </Text>
+                          <Badge
+                            colorPalette={sourceStatusColor(source.status)}
+                            flexShrink="0"
+                            variant="subtle"
+                          >
+                            {sourceStatusLabel(source.status)}
+                          </Badge>
+                        </Box>
+                        <Text color="gray.600" fontSize="sm" mt="1">
+                          {formatShowingCount(filteredCount)} nähtaval
+                        </Text>
+                        {visibleCount !== filteredCount && (
+                          <Text color="gray.500" fontSize="xs">
+                            {formatShowingCount(visibleCount)} pärast ajafiltrit
+                          </Text>
+                        )}
+                        {source.count !== visibleCount && (
+                          <Text color="gray.500" fontSize="xs">
+                            {formatShowingCount(source.count)} kokku
+                          </Text>
+                        )}
+                        {source.error && (
+                          <Text color="red.600" fontSize="xs" mt="1" overflowWrap="anywhere">
+                            {source.error}
+                          </Text>
+                        )}
+                      </Box>
+                    )
+                  })}
+                </Grid>
+              </Box>
+            </DialogContent>
+          </DialogPositioner>
+        </Portal>
+      </DialogRoot>
 
       <ImageLightbox image={selectedImage} onClose={() => setSelectedImage(null)} />
     </Box>

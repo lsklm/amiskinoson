@@ -83,17 +83,22 @@ function showingLocalDateTimeKey(showing) {
   return showing.startsAt?.toString().slice(0, 19) ?? "";
 }
 
-function onlySelectedDate(showings, dateKey, requestedDate) {
-  const minimumDateTimeKey = requestedDate === "today" ? dateTimeKeyInTallinn() : null;
-
+function onlySelectedDate(showings, dateKey) {
   return showings.filter((showing) => {
     const showingDateTimeKey = showingLocalDateTimeKey(showing);
 
-    return (
-      showingDateTimeKey.startsWith(dateKey) &&
-      (!minimumDateTimeKey || showingDateTimeKey >= minimumDateTimeKey)
-    );
+    return showingDateTimeKey.startsWith(dateKey);
   });
+}
+
+function onlyCurrentOrFuture(showings, requestedDate) {
+  if (requestedDate !== "today") {
+    return showings;
+  }
+
+  const minimumDateTimeKey = dateTimeKeyInTallinn();
+
+  return showings.filter((showing) => showingLocalDateTimeKey(showing) >= minimumDateTimeKey);
 }
 
 function ensureShowingCity(showing) {
@@ -177,7 +182,7 @@ function hasTallinnApollo(showings) {
 }
 
 async function bestHistoricalApolloShowings(dateKey, requestedDate, currentShowings) {
-  const currentVisibleCount = onlySelectedDate(currentShowings, dateKey, requestedDate).length;
+  const currentVisibleCount = onlyCurrentOrFuture(onlySelectedDate(currentShowings, dateKey), requestedDate).length;
   const historicalApollo = (await getCacheEntries())
     .filter(([key]) => key.startsWith("showings:") && key.endsWith(`:all:${dateKey}`))
     .map(([, entry]) => {
@@ -187,7 +192,7 @@ async function bestHistoricalApolloShowings(dateKey, requestedDate, currentShowi
       return {
         updatedAt: entry.updatedAt ?? 0,
         showings: apolloShowings,
-        visibleCount: onlySelectedDate(apolloShowings, dateKey, requestedDate).length,
+        visibleCount: onlyCurrentOrFuture(onlySelectedDate(apolloShowings, dateKey), requestedDate).length,
       };
     })
     .filter(({ showings, visibleCount }) =>
@@ -214,7 +219,7 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
-      `showings:v24:all:${dateKey}`,
+      `showings:v25:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
@@ -242,7 +247,6 @@ app.get("/api/showings", async (req, res, next) => {
         const showings = onlySelectedDate(
           sources.flatMap((source) => source.showings),
           dateKey,
-          requestedDate,
         ).sort((left, right) => new Date(left.startsAt).getTime() - new Date(right.startsAt).getTime());
 
         return {
@@ -259,7 +263,10 @@ app.get("/api/showings", async (req, res, next) => {
       { refresh },
     );
     const showings = await refreshMissingMovieMetadata(
-      (Array.isArray(value) ? value : value.showings).map(ensureShowingCity),
+      onlyCurrentOrFuture(
+        (Array.isArray(value) ? value : value.showings).map(ensureShowingCity),
+        requestedDate,
+      ),
     );
     const sources = Array.isArray(value) ? [] : value.sources;
 
