@@ -89,6 +89,18 @@ function cacheKey(title) {
   return title.toLocaleLowerCase("et-EE");
 }
 
+const imdbTitleAliases = new Map([
+  [cacheKey("Moana (live-action)"), "Moana"],
+  [cacheKey("Vaiana"), "Moana"],
+  [cacheKey("Vaiana 2"), "Moana 2"],
+]);
+
+function imdbLookupTitle(title) {
+  const cleanedTitle = cleanTitle(title);
+
+  return imdbTitleAliases.get(cacheKey(cleanedTitle)) ?? cleanedTitle;
+}
+
 function showingTitleKeys(showing) {
   return [
     cleanTitle(showing.title),
@@ -296,10 +308,14 @@ export async function enrichShowingsWithMovieMetadata(showings) {
   }
 
   const titles = [...new Set(showingsWithApolloFallback.map(metadataTitle).filter(Boolean))];
-  const entries = await mapWithConcurrency(titles, 4, async (title) => [
-    cacheKey(title),
-    await fetchOmdbMetadata(title),
-  ]);
+  const entries = await mapWithConcurrency(titles, 4, async (title) => {
+    const lookupTitle = imdbLookupTitle(title);
+
+    return [
+      cacheKey(title),
+      await fetchOmdbMetadata(lookupTitle),
+    ];
+  });
   const metadataByTitle = new Map(entries);
 
   const metadataByShowingTitle = new Map();
