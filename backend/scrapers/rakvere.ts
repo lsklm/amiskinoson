@@ -96,6 +96,20 @@ function imageUrl(value, style) {
   return url.toString();
 }
 
+function originalImageUrl(value) {
+  const resolvedUrl = absoluteUrl(value);
+
+  if (!resolvedUrl) {
+    return null;
+  }
+
+  const url = new URL(resolvedUrl);
+  url.pathname = url.pathname.replace(/\/styles\/[^/]+\/public\//, "/");
+  url.search = "";
+
+  return url.toString();
+}
+
 export async function getRakvereSchedule(dateKey = todayInTallinn()) {
   const response = await fetch(`${BASE_URL}/kino-kava`, {
     headers: {
@@ -147,7 +161,7 @@ export async function getRakvereSchedule(dateKey = todayInTallinn()) {
       eventUrl: absoluteUrl(eventUrl),
       bookingUrl: absoluteUrl(bookingUrl),
       posterUrl: imageUrl(posterSource, "portrait"),
-      largePosterUrl: imageUrl(posterSource, "front_slider"),
+      largePosterUrl: originalImageUrl(posterSource),
       trailerUrl: null,
     });
   });
