@@ -156,23 +156,26 @@ function hasTallinnApollo(showings) {
   return showings.some((showing) => cityForCinema(showing.cinema) === "Tallinn");
 }
 
-async function bestHistoricalApolloShowings(dateKey, currentShowings) {
+async function bestHistoricalApolloShowings(dateKey, requestedDate, currentShowings) {
+  const currentVisibleCount = onlySelectedDate(currentShowings, dateKey, requestedDate).length;
   const historicalApollo = (await getCacheEntries())
     .filter(([key]) => key.startsWith("showings:") && key.endsWith(`:all:${dateKey}`))
     .map(([, entry]) => {
       const showings = (entry.value as any)?.showings ?? [];
+      const apolloShowings = showings.filter((showing) => showing.provider === "apollo");
 
       return {
         updatedAt: entry.updatedAt ?? 0,
-        showings: showings.filter((showing) => showing.provider === "apollo"),
+        showings: apolloShowings,
+        visibleCount: onlySelectedDate(apolloShowings, dateKey, requestedDate).length,
       };
     })
-    .filter(({ showings }) =>
-      showings.length > currentShowings.length &&
+    .filter(({ showings, visibleCount }) =>
+      visibleCount > currentVisibleCount &&
       hasTallinnApollo(showings) &&
-      (!hasTallinnApollo(currentShowings) || showings.length >= Math.floor(currentShowings.length * 1.15))
+      (!hasTallinnApollo(currentShowings) || visibleCount >= Math.floor(currentVisibleCount * 1.15))
     )
-    .sort((left, right) => right.updatedAt - left.updatedAt)[0]?.showings;
+    .sort((left, right) => right.visibleCount - left.visibleCount || right.updatedAt - left.updatedAt)[0]?.showings;
 
   return historicalApollo ?? currentShowings;
 }
@@ -191,7 +194,7 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
-      `showings:v22:all:${dateKey}`,
+      `showings:v23:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
@@ -208,7 +211,7 @@ app.get("/api/showings", async (req, res, next) => {
         const apolloSource = sources.find((source) => source.name === "apollo");
 
         if (apolloSource) {
-          const showings = await bestHistoricalApolloShowings(dateKey, apolloSource.showings);
+          const showings = await bestHistoricalApolloShowings(dateKey, requestedDate, apolloSource.showings);
 
           if (showings !== apolloSource.showings) {
             apolloSource.showings = showings;
