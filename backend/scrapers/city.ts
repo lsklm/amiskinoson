@@ -11,6 +11,10 @@ export function cityForCinema(cinema) {
     return "Viimsi";
   }
 
+  if (cinema === "Elektriteater") {
+    return "Tartu";
+  }
+
   if (cinema === "Kino Koit") {
     return "Tõrva";
   }
