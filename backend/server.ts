@@ -44,6 +44,22 @@ function dateKeyInTallinn(value = new Date()) {
   }).format(value instanceof Date ? value : new Date(value));
 }
 
+function dateTimeKeyInTallinn(value = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: appTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(value instanceof Date ? value : new Date(value));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}:${values.second}`;
+}
+
 function selectedDateKey(date = "today") {
   const now = new Date();
 
@@ -59,8 +75,21 @@ function apolloDateFromKey(dateKey) {
   return `${day}.${month}.${year}`;
 }
 
-function onlySelectedDate(showings, dateKey) {
-  return showings.filter((showing) => dateKeyInTallinn(showing.startsAt) === dateKey);
+function showingLocalDateTimeKey(showing) {
+  return showing.startsAt?.toString().slice(0, 19) ?? "";
+}
+
+function onlySelectedDate(showings, dateKey, requestedDate) {
+  const minimumDateTimeKey = requestedDate === "today" ? dateTimeKeyInTallinn() : null;
+
+  return showings.filter((showing) => {
+    const showingDateTimeKey = showingLocalDateTimeKey(showing);
+
+    return (
+      showingDateTimeKey.startsWith(dateKey) &&
+      (!minimumDateTimeKey || showingDateTimeKey >= minimumDateTimeKey)
+    );
+  });
 }
 
 function ensureShowingCity(showing) {
@@ -190,6 +219,7 @@ app.get("/api/showings", async (req, res, next) => {
         const showings = onlySelectedDate(
           sources.flatMap((source) => source.showings),
           dateKey,
+          requestedDate,
         ).sort((left, right) => new Date(left.startsAt).getTime() - new Date(right.startsAt).getTime());
 
         return {
