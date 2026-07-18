@@ -65,20 +65,21 @@ export function MovieGroupCard({
                 originalTitle: movie.originalTitle,
               })
             }
+            overflow="hidden"
+            position="relative"
             type="button"
             w="100%"
             _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '-3px' }}
           >
-            <Box as="picture" display="block" h="100%" w="100%">
-              {movie.largePosterUrl && (
-                <source media="(min-width: 55em)" srcSet={movie.largePosterUrl} />
-              )}
+            <Box as="picture" display="block" h="100%" inset="0" position="absolute" w="100%">
               <Image
                 alt=""
+                aspectRatio="16 / 9"
                 h="100%"
                 loading="lazy"
                 objectFit="cover"
-                src={movie.posterUrl || movie.largePosterUrl || '/favicon.svg'}
+                objectPosition="center"
+                src={movie.largePosterUrl || movie.posterUrl || '/favicon.svg'}
                 transition="transform 0.16s ease"
                 w="100%"
                 _hover={{ transform: 'scale(1.03)' }}

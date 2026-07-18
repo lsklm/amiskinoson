@@ -73,19 +73,20 @@ export function ShowingCard({
               originalTitle: displayOriginalTitle,
             })
           }
+          overflow="hidden"
+          position="relative"
           type="button"
           w="100%"
           _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '-3px' }}
         >
-          <Box as="picture" display="block" h="100%" w="100%">
-            {largePosterUrl && <source media="(min-width: 55em)" srcSet={largePosterUrl} />}
+          <Box as="picture" display="block" h="100%" inset="0" position="absolute" w="100%">
             <Image
               alt=""
               h="100%"
               loading="lazy"
               objectFit="cover"
               objectPosition="center"
-              src={posterUrl || largePosterUrl || '/favicon.svg'}
+              src={largePosterUrl || posterUrl || '/favicon.svg'}
               transition="transform 0.16s ease"
               w="100%"
               _hover={{ transform: 'scale(1.03)' }}
