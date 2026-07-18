@@ -133,7 +133,7 @@ export async function getHiiumaaSchedule(dateKey = todayInTallinn()) {
       originalTitle: "",
       startsAt: `${parsedDate.dateKey}T${parsedDate.time}:00.0000000`,
       cinema: "Hiiumaa Kino",
-      city: "Hiiumaa",
+      city: "Kärdla",
       hall: cleanText(event.find(".kinola-event-venue").text()),
       ageRating: "",
       genres: [],

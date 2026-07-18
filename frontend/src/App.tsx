@@ -18,6 +18,7 @@ import {
   formatCacheTime,
   formatShowingCount,
   getUrlFilters,
+  knownCinemaLocations,
   movieKey,
   normalizeAgeRatingFilter,
   normalizeImdbRatingFilter,
@@ -154,16 +155,22 @@ function App() {
     [ageRatingByMovieKey, showings],
   )
   const cities = useMemo(
-    () => sortedUnique(showings.map((showing) => showing.city)),
+    () => sortedUnique([
+      ...knownCinemaLocations.map((location) => location.city),
+      ...showings.map((showing) => showing.city),
+    ]),
     [showings],
   )
   const cinemas = useMemo(
     () =>
-      sortedUnique(
-        showings
+      sortedUnique([
+        ...knownCinemaLocations
+          .filter((location) => matchesSelectedCity(location.city, city))
+          .map((location) => location.cinema),
+        ...showings
           .filter((showing) => matchesSelectedCity(showing.city, city))
           .map((showing) => showing.cinema),
-      ),
+      ]),
     [city, showings],
   )
   const languages = useMemo(
@@ -422,25 +429,36 @@ function App() {
               </Text>
               <Text textAlign="right">Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}</Text>
             </Box>
-            {viewMode === 'showings' ? (
-            <Box aria-label="Seansid" as="section" display="flex" flexDirection="column" gap="2.5">
-              {filteredShowings.map((showing) => {
-                const preferredMetadata = preferredMovieMetadata.get(movieKey(showing))
+            {filteredShowings.length === 0 ? (
+              <Box
+                bg="white"
+                borderColor="gray.300"
+                borderRadius="lg"
+                borderWidth="1px"
+                color="gray.700"
+                p="4"
+              >
+                Valitud filtritega seansse ei ole.
+              </Box>
+            ) : viewMode === 'showings' ? (
+              <Box aria-label="Seansid" as="section" display="flex" flexDirection="column" gap="2.5">
+                {filteredShowings.map((showing) => {
+                  const preferredMetadata = preferredMovieMetadata.get(movieKey(showing))
 
-                return (
-                  <ShowingCard
-                    key={showingKey(showing)}
-                    onAgeRating={setAgeRating}
-                    onCinema={setCinema}
-                    onImageSelect={setSelectedImage}
-                    onLanguage={setLanguage}
-                    onSearch={setSearch}
-                    preferredMetadata={preferredMetadata}
-                    showing={showing}
-                  />
-                )
-              })}
-            </Box>
+                  return (
+                    <ShowingCard
+                      key={showingKey(showing)}
+                      onAgeRating={setAgeRating}
+                      onCinema={setCinema}
+                      onImageSelect={setSelectedImage}
+                      onLanguage={setLanguage}
+                      onSearch={setSearch}
+                      preferredMetadata={preferredMetadata}
+                      showing={showing}
+                    />
+                  )
+                })}
+              </Box>
             ) : (
               <Box aria-label="Filmid" as="section" display="flex" flexDirection="column" gap="2.5">
                 {groupedMovies.map((group) => {

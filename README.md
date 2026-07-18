@@ -186,7 +186,7 @@ Current filters:
 - Age rating
 - IMDb minimum rating
 
-Filter state is synced to the URL using Estonian query params such as `linn`, `otsi`, `keel`, `vanus`, and `hinne`. The today view uses `/`; tomorrow uses `/homme`.
+Filter state is synced to the URL. Cities use path slugs such as `/tallinn`, `/tartu`, `/kardla`, and `/torva`; tomorrow appends `/homme`, for example `/tartu/homme`. The all-cities filter uses `/` for today and `/homme` for tomorrow. Other filters use Estonian query params such as `otsi`, `keel`, `vanus`, and `hinne`. Legacy `linn` query links still work.
 
 ## Views
 

@@ -180,6 +180,76 @@ export function sortedUnique(values: Array<string | null | undefined>) {
   return [...new Set(values.filter(Boolean) as string[])].sort(estonianCollator.compare)
 }
 
+export const knownCinemaLocations = [
+  { city: 'Kärdla', cinema: 'Hiiumaa Kino' },
+  { city: 'Jõhvi', cinema: 'Apollo Kino Jõhvi' },
+  { city: 'Keila', cinema: 'Apollo Kino Keila' },
+  { city: 'Kuressaare', cinema: 'Apollo Kino Saaremaa' },
+  { city: 'Narva', cinema: 'Apollo Kino Astri' },
+  { city: 'Pärnu', cinema: 'Apollo Kino Pärnu' },
+  { city: 'Rakvere', cinema: 'Rakvere Teatrikino' },
+  { city: 'Tallinn', cinema: 'Apollo Kino Kristiine' },
+  { city: 'Tallinn', cinema: 'Apollo Kino Mustamäe' },
+  { city: 'Tallinn', cinema: 'Apollo Kino Plaza' },
+  { city: 'Tallinn', cinema: 'Apollo Kino Solaris' },
+  { city: 'Tallinn', cinema: 'Apollo Kino Ülemiste' },
+  { city: 'Tallinn', cinema: 'Artis' },
+  { city: 'Tallinn', cinema: 'Cinamon Kosmos' },
+  { city: 'Tallinn', cinema: 'Kino Sõprus' },
+  { city: 'Tartu', cinema: 'Apollo Kino Eeden' },
+  { city: 'Tartu', cinema: 'Apollo Kino Lõunakeskus' },
+  { city: 'Tartu', cinema: 'Apollo Kino Tasku' },
+  { city: 'Tartu', cinema: 'Elektriteater' },
+  { city: 'Tõrva', cinema: 'Kino Koit' },
+  { city: 'Viimsi', cinema: 'Viimsi Kino' },
+  { city: 'Viljandi', cinema: 'Apollo Kino Viljandi' },
+]
+
+const citySlugs = new Map([
+  ['johvi', 'Jõhvi'],
+  ['kardla', 'Kärdla'],
+  ['keila', 'Keila'],
+  ['kuressaare', 'Kuressaare'],
+  ['narva', 'Narva'],
+  ['parnu', 'Pärnu'],
+  ['rakvere', 'Rakvere'],
+  ['tallinn', 'Tallinn'],
+  ['tartu', 'Tartu'],
+  ['torva', 'Tõrva'],
+  ['viimsi', 'Viimsi'],
+  ['viljandi', 'Viljandi'],
+])
+
+const cityNamesToSlugs = new Map([...citySlugs.entries()].map(([slug, city]) => [city, slug]))
+
+function pathSegments() {
+  return window.location.pathname
+    .replace(/^\/+|\/+$/g, '')
+    .split('/')
+    .filter(Boolean)
+}
+
+function cityFromPath() {
+  const citySegment = pathSegments().find((segment) => segment !== 'homme')
+
+  if (!citySegment) {
+    return null
+  }
+
+  return citySlugs.get(decodeURIComponent(citySegment).toLocaleLowerCase('et-EE')) ?? null
+}
+
+function pathIncludesTomorrow() {
+  return pathSegments().includes('homme')
+}
+
+function cityPath(city: string, selectedDate: 'today' | 'tomorrow') {
+  const citySlug = cityNamesToSlugs.get(city)
+  const segments = [citySlug, selectedDate === 'tomorrow' ? 'homme' : null].filter(Boolean)
+
+  return segments.length > 0 ? `/${segments.join('/')}` : '/'
+}
+
 export function normalizeLanguageFilter(value: string) {
   return value === 'all' ? value : value.toLocaleLowerCase('et-EE')
 }
@@ -215,14 +285,14 @@ export function normalizeImdbRatingFilter(value: string) {
 
 export function getUrlFilters(): UrlFilters {
   const params = new URLSearchParams(window.location.search)
-  const pathDate = window.location.pathname.replace(/^\/+|\/+$/g, '')
   const queryDate = params.get('date')
-  const date = pathDate === 'homme' || queryDate === 'tomorrow' ? 'tomorrow' : 'today'
+  const date = pathIncludesTomorrow() || queryDate === 'tomorrow' ? 'tomorrow' : 'today'
+  const pathCity = cityFromPath()
 
   return {
     date,
     search: params.get('otsi') ?? params.get('q') ?? '',
-    city: params.get('linn') ?? defaultCity,
+    city: pathCity ?? params.get('linn') ?? defaultCity,
     cinema: params.get('cinema') ?? 'all',
     language: params.get('keel') ?? params.get('language') ?? 'all',
     ageRating: params.get('vanus') ?? params.get('rating') ?? 'all',
@@ -241,13 +311,15 @@ export function buildFilterUrl({ selectedDate, search, city, cinema, language, a
 }) {
   const params = new URLSearchParams()
   const trimmedSearch = search.trim()
-  const path = selectedDate === 'tomorrow' ? '/homme' : '/'
+  const path = city === 'all'
+    ? selectedDate === 'tomorrow' ? '/homme' : '/'
+    : cityPath(city, selectedDate)
 
   if (trimmedSearch) {
     params.set('otsi', trimmedSearch)
   }
 
-  if (city !== defaultCity) {
+  if (city !== 'all' && !cityNamesToSlugs.has(city)) {
     params.set('linn', city)
   }
 

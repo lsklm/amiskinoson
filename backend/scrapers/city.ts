@@ -20,7 +20,7 @@ export function cityForCinema(cinema) {
   }
 
   if (cinema === "Hiiumaa Kino") {
-    return "Hiiumaa";
+    return "Kärdla";
   }
 
   if (cinema === "Rakvere Teatrikino") {
