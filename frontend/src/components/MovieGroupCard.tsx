@@ -67,7 +67,7 @@ export function MovieGroupCard({
               onImageSelect({
                 src: movie.largePosterUrl || movie.posterUrl || '/favicon.svg',
                 title: movie.title,
-                originalTitle: movie.originalTitle,
+                originalTitle: showOriginalTitle ? movie.originalTitle : null,
               })
             }
             overflow="hidden"

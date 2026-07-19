@@ -6,6 +6,7 @@ import {
   formatTime,
   formatTitleSuffix,
   inlineFilterStyles,
+  isSameMovieTitle,
   metadataFilterStyles,
   normalizeAgeRatingFilter,
   normalizeLanguageFilter,
@@ -23,6 +24,7 @@ export function ShowingCard({
 }) {
   const displayTitle = preferredMetadata?.title || showing.title
   const displayOriginalTitle = preferredMetadata?.originalTitle || showing.originalTitle
+  const showOriginalTitle = displayOriginalTitle && !isSameMovieTitle(displayTitle, displayOriginalTitle)
   const displayImdbRating = preferredMetadata?.imdbRating ?? showing.imdbRating
   const displayImdbUrl = preferredMetadata?.imdbUrl || showing.imdbUrl
   const posterUrl = preferredMetadata?.posterUrl || showing.posterUrl
@@ -68,7 +70,7 @@ export function ShowingCard({
             onImageSelect({
               src: largePosterUrl || posterUrl || '/favicon.svg',
               title: displayTitle,
-              originalTitle: displayOriginalTitle,
+              originalTitle: showOriginalTitle ? displayOriginalTitle : null,
             })
           }
           overflow="hidden"
@@ -164,7 +166,7 @@ export function ShowingCard({
           <Box as="span" display="inline-block" w="2.5" />
           <ImdbRatingInline rating={displayImdbRating} url={displayImdbUrl} />
         </Heading>
-        {displayOriginalTitle && (
+        {showOriginalTitle && (
           <Box color="gray.600" display="grid" fontSize={{ base: 'xs', md: 'sm' }} gap="0.5" mt="0.5">
             <Text>{displayOriginalTitle}</Text>
           </Box>
