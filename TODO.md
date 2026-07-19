@@ -17,6 +17,20 @@
 - Add favorites or pinned movies.
 - Add a compact "now/soonest today" shortcut.
 
+## SEO
+
+- Add a concise default `<title>` and `<meta name="description">` for the app.
+- Generate route-specific titles and descriptions for `Seansid` and `Filmid`, including selected city, cinema, day, and movie search when present.
+- Add canonical URLs for pretty routes such as `/seansid/koik`, `/filmid/tallinn`, and selected city pages.
+- Add Open Graph and Twitter card metadata with a stable preview image, site name, title, description, and canonical URL.
+- Add structured data for the site using `WebSite` and `SearchAction`.
+- Add sitemap generation for static route combinations: all cities, `Seansid`, `Filmid`, today, and tomorrow.
+- Add `robots.txt` that points to the sitemap and allows indexing of public pages.
+- Make the app title, selected city, movie count, and screening count available in server-rendered or prerendered HTML if crawler support requires it.
+- Add internal links for all city pages and major cinema pages so crawlers can discover pretty URLs without interacting with filters.
+- Review image tags for meaningful `alt`, stable dimensions, and preview image fallbacks.
+- Add SEO smoke tests that verify metadata for the home page, a city page, `Seansid`, and `Filmid`.
+
 ## Data Quality
 
 - Improve Sõprus metadata extraction where original title, language, age rating, or trailer is available.
