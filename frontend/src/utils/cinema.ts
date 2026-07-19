@@ -197,6 +197,174 @@ export const knownCinemaLocations = [
   { city: 'Viljandi', cinema: 'Apollo Kino Viljandi' },
 ]
 
+function dateKeyToEstonianDate(dateKey?: string | null) {
+  const match = dateKey?.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+
+  if (!match) {
+    return null
+  }
+
+  return `${match[3]}.${match[2]}.${match[1]}`
+}
+
+function apolloScheduleUrl(theatreAreaId: string, dateKey?: string | null) {
+  const url = new URL('https://www.apollokino.ee/schedule')
+  const date = dateKeyToEstonianDate(dateKey)
+
+  url.searchParams.set('theatreAreaID', theatreAreaId)
+
+  if (date) {
+    url.searchParams.set('dt', date)
+  }
+
+  return url.toString()
+}
+
+function artisScheduleUrl(dateKey?: string | null) {
+  const url = new URL('https://www.kino.ee/schedule')
+  const date = dateKeyToEstonianDate(dateKey)
+
+  url.searchParams.set('theatreAreaID', '1002')
+
+  if (date) {
+    url.searchParams.set('dt', date)
+  }
+
+  return url.toString()
+}
+
+function viimsiScheduleUrl(dateKey?: string | null) {
+  const url = new URL('https://www.viimsikino.ee/')
+  const date = dateKeyToEstonianDate(dateKey)
+
+  url.searchParams.set('area', '1003')
+
+  if (date) {
+    url.searchParams.set('dt', date)
+  }
+
+  return url.toString()
+}
+
+export const officialCinemaDetails: Record<string, { officialName: string; scheduleUrl: (dateKey?: string | null) => string }> = {
+  'Apollo Kino Astri': {
+    officialName: 'Apollo Kino Astri',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1008', dateKey),
+  },
+  'Apollo Kino Eeden': {
+    officialName: 'Apollo Kino Eeden',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1014', dateKey),
+  },
+  'Apollo Kino Jõhvi': {
+    officialName: 'Apollo Kino Jõhvi',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1019', dateKey),
+  },
+  'Apollo Kino Keila': {
+    officialName: 'Apollo Kino Keila',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1026', dateKey),
+  },
+  'Apollo Kino Kristiine': {
+    officialName: 'Apollo Kino Kristiine',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1013', dateKey),
+  },
+  'Apollo Kino Lõunakeskus': {
+    officialName: 'Apollo Kino Lõunakeskus',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1011', dateKey),
+  },
+  'Apollo Kino Mustamäe': {
+    officialName: 'Apollo Kino Mustamäe',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1007', dateKey),
+  },
+  'Apollo Kino Plaza': {
+    officialName: 'Apollo Kino Plaza',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1023', dateKey),
+  },
+  'Apollo Kino Pärnu': {
+    officialName: 'Apollo Kino Pärnu',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1002', dateKey),
+  },
+  'Apollo Kino Saaremaa': {
+    officialName: 'Apollo Kino Saaremaa',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1012', dateKey),
+  },
+  'Apollo Kino Solaris': {
+    officialName: 'Apollo Kino Solaris',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1005', dateKey),
+  },
+  'Apollo Kino Tasku': {
+    officialName: 'Apollo Kino Tasku',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1024', dateKey),
+  },
+  'Apollo Kino Viljandi': {
+    officialName: 'Apollo Kino Viljandi',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1025', dateKey),
+  },
+  'Apollo Kino Ülemiste': {
+    officialName: 'Apollo Kino Ülemiste',
+    scheduleUrl: (dateKey?: string | null) => apolloScheduleUrl('1017', dateKey),
+  },
+  Artis: {
+    officialName: 'Kino Artis',
+    scheduleUrl: artisScheduleUrl,
+  },
+  'Cinamon Kosmos': {
+    officialName: 'Cinamon Kosmos',
+    scheduleUrl: () => 'https://cinamonkino.com/kosmos/kinokava/ee',
+  },
+  Elektriteater: {
+    officialName: 'Elektriteater',
+    scheduleUrl: () => 'https://elektriteater.ee',
+  },
+  'Hiiumaa Kino': {
+    officialName: 'Hiiumaa Kino',
+    scheduleUrl: () => 'https://hiiumaakino.ee',
+  },
+  'Kino Koit': {
+    officialName: 'Kino Koit',
+    scheduleUrl: () => 'https://kinokoit.ee',
+  },
+  'Rakvere Teatrikino': {
+    officialName: 'Rakvere Teatrikino',
+    scheduleUrl: () => 'https://www.rakvereteater.ee/kino-kava',
+  },
+  'Kino Sõprus': {
+    officialName: 'Kino Sõprus',
+    scheduleUrl: () => 'https://kinosoprus.ee/kinokava/',
+  },
+  'Viimsi Kino': {
+    officialName: 'Viimsi Kino',
+    scheduleUrl: viimsiScheduleUrl,
+  },
+}
+
+const sourceCinemaNames: Record<string, string> = {
+  artis: 'Artis',
+  cinamon: 'Cinamon Kosmos',
+  elektriteater: 'Elektriteater',
+  hiiumaa: 'Hiiumaa Kino',
+  koit: 'Kino Koit',
+  rakvere: 'Rakvere Teatrikino',
+  soprus: 'Kino Sõprus',
+  viimsi: 'Viimsi Kino',
+}
+
+export function officialCinemaDetailsForSource(sourceName: string, cinemaName?: string | null, dateKey?: string | null) {
+  const sourceCinema = cinemaName ?? sourceCinemaNames[sourceName]
+  const details = sourceCinema ? officialCinemaDetails[sourceCinema] : null
+
+  if (!details) {
+    return {
+      officialName: sourceCinema ?? sourceName,
+      scheduleUrl: null,
+    }
+  }
+
+  return {
+    officialName: details.officialName,
+    scheduleUrl: details.scheduleUrl(dateKey),
+  }
+}
+
 const citySlugs = new Map([
   ['koik', 'all'],
   ['johvi', 'Jõhvi'],

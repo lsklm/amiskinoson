@@ -35,6 +35,8 @@ import {
   normalizeAgeRatingFilter,
   normalizeImdbRatingFilter,
   normalizeLanguageFilter,
+  officialCinemaDetails,
+  officialCinemaDetailsForSource,
   showingKey,
   sortedUnique,
 } from './utils/cinema'
@@ -51,18 +53,6 @@ function matchesSelectedCity(showingCity, selectedCity) {
   return showingCity === selectedCity
 }
 
-const sourceNames = {
-  apollo: 'Apollo',
-  artis: 'Artis',
-  cinamon: 'Cinamon',
-  elektriteater: 'Elektriteater',
-  hiiumaa: 'Hiiumaa',
-  koit: 'Kino Koit',
-  rakvere: 'Rakvere',
-  soprus: 'Sõprus',
-  viimsi: 'Viimsi',
-}
-
 const apolloCinemaNames = knownCinemaLocations
   .map((location) => location.cinema)
   .filter((cinema) => cinema.startsWith('Apollo Kino '))
@@ -76,7 +66,7 @@ function InfoIcon() {
     <Box
       aria-hidden="true"
       as="svg"
-      boxSize="4"
+      boxSize="5"
       color="currentColor"
       fill="none"
       viewBox="0 0 20 20"
@@ -126,6 +116,7 @@ function App() {
   const [selectedImage, setSelectedImage] = useState(null)
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false)
+  const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -381,10 +372,13 @@ function App() {
 
     return data.sources.flatMap((source) => {
       if (source.name !== 'apollo') {
+        const details = officialCinemaDetailsForSource(source.name, null, data.dateKey)
+
         return [
           {
             key: sourceCountKey(source.name),
-            label: sourceNames[source.name] ?? source.name,
+            label: details.officialName,
+            url: details.scheduleUrl,
             sourceName: source.name,
             status: source.status,
             error: source.error,
@@ -398,7 +392,8 @@ function App() {
 
       return cinemaNames.map((cinemaName) => ({
         key: sourceCountKey(source.name, cinemaName),
-        label: cinemaName,
+        label: officialCinemaDetailsForSource(source.name, cinemaName, data.dateKey).officialName,
+        url: officialCinemaDetailsForSource(source.name, cinemaName, data.dateKey).scheduleUrl,
         sourceName: source.name,
         cinemaName,
         status: source.status,
@@ -406,7 +401,27 @@ function App() {
         count: apolloCounts.get(cinemaName) ?? 0,
       }))
     })
-  }, [data?.sources])
+  }, [data?.dateKey, data?.sources])
+
+  const includedCinemaGroups = useMemo(() => {
+    const groups = new Map()
+
+    knownCinemaLocations.forEach((location) => {
+      const details = officialCinemaDetails[location.cinema]
+      const cinemaDetails = {
+        name: details?.officialName ?? location.cinema,
+        url: details?.scheduleUrl(data?.dateKey) ?? null,
+      }
+      const existing = groups.get(location.city) ?? []
+
+      groups.set(location.city, [...existing, cinemaDetails])
+    })
+
+    return [...groups.entries()].map(([cityName, cinemaDetails]) => ({
+      cityName,
+      cinemas: cinemaDetails.sort((left, right) => left.name.localeCompare(right.name, 'et-EE')),
+    }))
+  }, [data?.dateKey])
 
   const groupedMovies = useMemo(() => {
     const groups = new Map()
@@ -536,7 +551,7 @@ function App() {
             justifyContent="flex-end"
           >
             <IconButton
-              aria-label="Näita allikate infot"
+              aria-label="Mis sait see on?"
               bg="transparent"
               borderColor="transparent"
               borderRadius="12px"
@@ -544,7 +559,7 @@ function App() {
               color="#064e3b"
               h={{ base: '38px', md: '42px' }}
               minW={{ base: '38px', md: '42px' }}
-              onClick={() => setIsDiagnosticsOpen(true)}
+              onClick={() => setIsAboutOpen(true)}
               variant="ghost"
               w={{ base: '38px', md: '42px' }}
               _focusVisible={{ borderColor: '#0d9488', boxShadow: '0 0 0 3px rgba(13, 148, 136, 0.3)' }}
@@ -635,12 +650,40 @@ function App() {
               justifyContent="space-between"
               mb="3.5"
             >
-              <Text>
+              <Button
+                aria-label="Näita allikaid"
+                color="inherit"
+                fontSize="inherit"
+                fontWeight="inherit"
+                h="auto"
+                lineHeight="inherit"
+                minW="0"
+                onClick={() => setIsDiagnosticsOpen(true)}
+                p="0"
+                textAlign="left"
+                variant="plain"
+                _hover={{ color: '#087553', textDecoration: 'underline' }}
+              >
                 {viewMode === 'movies'
                   ? `${groupedMovies.length} filmi, ${formatShowingCount(filteredShowings.length)}`
                   : formatShowingCount(filteredShowings.length)}
-              </Text>
-              <Text textAlign="right">Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}</Text>
+              </Button>
+              <Button
+                aria-label="Näita allikaid ja vahemälu infot"
+                color="inherit"
+                fontSize="inherit"
+                fontWeight="inherit"
+                h="auto"
+                lineHeight="inherit"
+                minW="0"
+                onClick={() => setIsDiagnosticsOpen(true)}
+                p="0"
+                textAlign="right"
+                variant="plain"
+                _hover={{ color: '#087553', textDecoration: 'underline' }}
+              >
+                Vahemälu: {formatCacheTime(data.cacheUpdatedAt)}
+              </Button>
             </Box>
             {filteredShowings.length === 0 ? (
               <Box
@@ -698,6 +741,44 @@ function App() {
             )}
           </>
         )}
+        <Box
+          as="footer"
+          color="gray.600"
+          display="flex"
+          flexDirection={{ base: 'column', sm: 'row' }}
+          fontSize="sm"
+          gap={{ base: 1, sm: 3 }}
+          justifyContent="space-between"
+          mt="8"
+          pb="2"
+        >
+          <Box>
+            <Text>
+              A mis kinos on? v1.1 ©{' '}
+              <Link
+                color="inherit"
+                href="https://www.kuvaja.ee"
+                rel="noreferrer"
+                target="_blank"
+                textDecoration="none"
+                _hover={{ color: '#087553', textDecoration: 'underline' }}
+              >
+                OÜ Kuvaja
+              </Link>
+            </Text>
+            <Text fontSize="xs">
+              Filmiandmed ja pildid kuuluvad nende õiguste omanikele.
+            </Text>
+          </Box>
+          <Link
+            color="inherit"
+            href="mailto:info@kuvaja.ee"
+            textDecoration="none"
+            _hover={{ color: '#087553', textDecoration: 'underline' }}
+          >
+            info@kuvaja.ee
+          </Link>
+        </Box>
       </Box>
 
       <DialogRoot
@@ -749,9 +830,20 @@ function App() {
                         p="2.5"
                       >
                         <Box alignItems="center" display="flex" gap="2" justifyContent="space-between">
-                          <Text fontSize="sm" fontWeight="800" minW="0">
+                          <Link
+                            color="gray.900"
+                            fontSize="sm"
+                            fontWeight="800"
+                            href={source.url ?? undefined}
+                            minW="0"
+                            overflowWrap="anywhere"
+                            rel="noreferrer"
+                            target="_blank"
+                            textDecoration="none"
+                            _hover={{ color: '#087553', textDecoration: 'underline' }}
+                          >
                             {source.label}
-                          </Text>
+                          </Link>
                           <Badge
                             colorPalette={sourceStatusColor(source.status)}
                             flexShrink="0"
@@ -782,6 +874,103 @@ function App() {
                     )
                   })}
                 </Grid>
+              </Box>
+            </DialogContent>
+          </DialogPositioner>
+        </Portal>
+      </DialogRoot>
+
+      <DialogRoot
+        lazyMount
+        onOpenChange={(details) => setIsAboutOpen(details.open)}
+        open={isAboutOpen}
+      >
+        <Portal>
+          <DialogBackdrop bg="blackAlpha.500" />
+          <DialogPositioner p={{ base: 3, md: 6 }}>
+            <DialogContent bg="white" borderRadius="16px" maxW="560px" overflow="hidden" p="0" w="100%">
+              <Box alignItems="center" borderBottomColor="gray.200" borderBottomWidth="1px" display="flex" justifyContent="space-between" px="4" py="3">
+                <DialogTitle fontSize="lg" fontWeight="800">
+                  Mis sait see on?
+                </DialogTitle>
+                <DialogCloseTrigger asChild>
+                  <CloseButton aria-label="Sulge kirjeldus" />
+                </DialogCloseTrigger>
+              </Box>
+              <Box bg="#f5fbf8" color="gray.700" display="flex" flexDirection="column" gap="3" p={{ base: 4, md: 5 }}>
+                <Text>
+                  <Box as="strong" fontWeight="800">
+                    A mis kinos on?
+                  </Box>{' '}
+                  koondab Eesti kinode tänased ja homsed seansid ühte mugavasse ja otsitavasse vaatesse.
+                </Text>
+                <Text>
+                  Saad filtreerida seansse linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi. Võimalusel täiendatakse filmide infot Apollo, OMDb ja IMDb andmetega, et kogu oluline teave oleks ühest kohast leitav.
+                </Text>
+                <Text>
+                  Kui soovid näha andmete värskust, vajuta seansside arvule või vahemälu kellaajale – sealt leiad ülevaate andmeallikate hetkeseisust ja vahemälu aegumisest.
+                </Text>
+                <Text>
+                  See projekt sai alguse{' '}
+                  <Link
+                    color="#087553"
+                    href="https://westsiim.com/"
+                    rel="noreferrer"
+                    target="_blank"
+                    textDecoration="none"
+                    _hover={{ textDecoration: 'underline' }}
+                  >
+                    Siim Westi
+                  </Link>{' '}
+                  isiklikust vajadusest. Tahtsin lihtsat viisi, kuidas näha Eesti kinode koondkava, sest olemasolevad veebilehed ei pakkunud sellist kasutuskogemust, nagu soovisin. Nii valmis esmalt lahendus enda tarbeks, kuid nüüd on see kättesaadav kõigile kinofännidele, kes soovivad saada kiire ja mugava ülevaate Eesti kinodes toimuvatest seanssidest.
+                </Text>
+                <Box>
+                  <Text color="gray.900" fontWeight="800" mb="2">
+                    Kaasatud kinod
+                  </Text>
+                  <Box
+                    css={{
+                      columnCount: 1,
+                      columnGap: '32px',
+                      '@media (min-width: 30rem)': {
+                        columnCount: 2,
+                      },
+                    }}
+                  >
+                    {includedCinemaGroups.map((group) => (
+                      <Box
+                        breakInside="avoid"
+                        display="inline-block"
+                        key={group.cityName}
+                        mb="4"
+                        minW="0"
+                        w="100%"
+                      >
+                        <Text color="gray.900" fontSize="sm" fontWeight="800">
+                          {group.cityName}
+                        </Text>
+                        <Box display="flex" flexDirection="column" gap="0.5" mt="1">
+                          {group.cinemas.map((cinemaDetails) => (
+                            <Link
+                              color="#087553"
+                              fontSize="sm"
+                              href={cinemaDetails.url ?? undefined}
+                              key={cinemaDetails.name}
+                              minW="0"
+                              overflowWrap="anywhere"
+                              rel="noreferrer"
+                              target="_blank"
+                              textDecoration="none"
+                              _hover={{ textDecoration: 'underline' }}
+                            >
+                              {cinemaDetails.name}
+                            </Link>
+                          ))}
+                        </Box>
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
               </Box>
             </DialogContent>
           </DialogPositioner>

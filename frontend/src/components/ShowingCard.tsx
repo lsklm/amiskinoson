@@ -44,16 +44,16 @@ export function ShowingCard({
       templateColumns={{
         base: '144px 62px minmax(0, 1fr)',
         md: 'minmax(300px, 36vw) minmax(0, 1fr) auto',
-        lg: '160px 8px 72px minmax(220px, 1fr) 340px 210px 14px',
+        lg: '180px 8px 72px minmax(220px, 1fr) 340px 210px 14px',
       }}
       templateRows={{ base: 'auto auto auto', md: 'auto auto', lg: 'auto' }}
     >
       <Box
         alignSelf="stretch"
-        aspectRatio={{ md: '16 / 9', lg: 'auto' }}
+        aspectRatio={{ md: '16 / 9', lg: '16 / 9' }}
         gridColumn={{ base: '1', md: '1', lg: 'auto' }}
         gridRow={{ base: '1 / -1', md: '1 / 3', lg: 'auto' }}
-        h="100%"
+        h={{ base: '100%', md: '100%', lg: 'auto' }}
         minH={{ lg: '90px' }}
         overflow="hidden"
         position="relative"
