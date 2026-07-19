@@ -12,6 +12,8 @@ export interface Showing {
   hall?: string | null
   ageRating?: string | null
   genres?: string[]
+  director?: string | null
+  productionYear?: string | null
   totalSeats?: number | null
   availableSeats?: number | null
   language?: string | null
@@ -22,6 +24,8 @@ export interface Showing {
   posterUrl?: string | null
   largePosterUrl?: string | null
   trailerUrl?: string | null
+  description?: string | null
+  imdbId?: string | null
   imdbRating?: string | number | null
   imdbUrl?: string | null
 }
@@ -117,6 +121,23 @@ export function formatTitleSuffix(format?: string | null) {
   }
 
   return ` (${format})`
+}
+
+export function normalizeComparableTitle(value?: string | null) {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/gi, ' ')
+    .trim()
+    .toLocaleLowerCase('et-EE')
+}
+
+export function isSameMovieTitle(left?: string | null, right?: string | null) {
+  const normalizedLeft = normalizeComparableTitle(left)
+  const normalizedRight = normalizeComparableTitle(right)
+
+  return Boolean(normalizedLeft && normalizedRight && normalizedLeft === normalizedRight)
 }
 
 export function formatImdbRating(value?: string | number | null) {

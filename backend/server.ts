@@ -13,7 +13,7 @@ import { getRakvereSchedule } from "./scrapers/rakvere.js";
 import { getSoprusSchedule } from "./scrapers/soprus.js";
 import { getViimsiSchedule } from "./scrapers/viimsi.js";
 import { getCached, getCacheEntries } from "./services/cache.js";
-import { enrichShowingsWithMovieMetadata } from "./services/movieMetadata.js";
+import { enrichShowingsWithMovieMetadata, getMovieDescription } from "./services/movieMetadata.js";
 
 const app = express();
 const port = process.env.PORT ?? 3000;
@@ -219,7 +219,7 @@ app.get("/api/showings", async (req, res, next) => {
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const { value, cache, updatedAt } = await getCached<SchedulePayload | any[]>(
-      `showings:v25:all:${dateKey}`,
+      `showings:v29:all:${dateKey}`,
       scheduleTtlMs,
       async () => {
         const sources = await Promise.all([
@@ -282,6 +282,40 @@ app.get("/api/showings", async (req, res, next) => {
       sources,
       count: showings.length,
       showings,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/movie-description", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+
+    const title = req.query.title?.toString() ?? "";
+    const originalTitle = req.query.originalTitle?.toString() ?? "";
+    const imdbId = req.query.imdbId?.toString() || null;
+    const imdbUrl = req.query.imdbUrl?.toString() || null;
+
+    if (!title && !originalTitle && !imdbId && !imdbUrl) {
+      res.status(400).json({ error: "Missing movie identifier" });
+      return;
+    }
+
+    const description = await getMovieDescription({
+      title,
+      originalTitle,
+      imdbId,
+      imdbUrl,
+    });
+
+    res.json({
+      title,
+      originalTitle,
+      imdbId,
+      imdbUrl,
+      description: description?.description ?? null,
+      source: description?.source ?? null,
     });
   } catch (error) {
     next(error);

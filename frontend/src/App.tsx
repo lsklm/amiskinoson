@@ -18,7 +18,7 @@ import {
   Portal,
   Text,
 } from '@chakra-ui/react'
-import { getShowings } from './api/cinemaApi'
+import { getMovieDescription, getShowings } from './api/cinemaApi'
 import { FilterControls } from './components/FilterControls'
 import { ImageLightbox } from './components/ImageLightbox'
 import { MovieGroupCard } from './components/MovieGroupCard'
@@ -56,6 +56,7 @@ function matchesSelectedCity(showingCity, selectedCity) {
 const apolloCinemaNames = knownCinemaLocations
   .map((location) => location.cinema)
   .filter((cinema) => cinema.startsWith('Apollo Kino '))
+const descriptionLookupVersion = 2
 
 function sourceCountKey(sourceName, cinemaName = null) {
   return cinemaName ? `${sourceName}:${cinemaName}` : sourceName
@@ -121,6 +122,8 @@ function App() {
   const [loadError, setLoadError] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isFetching, setIsFetching] = useState(false)
+  const [movieDescriptions, setMovieDescriptions] = useState(() => new Map())
+  const [loadingDescriptionKey, setLoadingDescriptionKey] = useState(null)
   const searchInputRef = useRef(null)
   const didSyncInitialUrlRef = useRef(false)
   const requestIdRef = useRef(0)
@@ -468,6 +471,7 @@ function App() {
       metadata.set(movieKey(showing), {
         title: showing.title,
         originalTitle: showing.originalTitle,
+        imdbId: showing.imdbId,
         imdbRating: showing.imdbRating,
         imdbUrl: showing.imdbUrl,
         posterUrl: showing.posterUrl,
@@ -478,6 +482,72 @@ function App() {
 
     return metadata
   }, [filteredShowings])
+
+  useEffect(() => {
+    if (viewMode !== 'movies' || groupedMovies.length !== 1) {
+      return
+    }
+
+    const group = groupedMovies[0]
+
+    if (movieDescriptions.get(group.key)?.version === descriptionLookupVersion) {
+      return
+    }
+
+    let cancelled = false
+    const movie = group.movie
+
+    setLoadingDescriptionKey(group.key)
+    getMovieDescription({
+      title: movie.title,
+      originalTitle: movie.originalTitle,
+      imdbId: movie.imdbId,
+      imdbUrl: movie.imdbUrl,
+    })
+      .then((result) => {
+        if (cancelled) {
+          return
+        }
+
+        setMovieDescriptions((current) => {
+          const next = new Map(current)
+
+          next.set(group.key, {
+            description: result.description ?? null,
+            source: result.source ?? null,
+            version: descriptionLookupVersion,
+          })
+
+          return next
+        })
+      })
+      .catch(() => {
+        if (cancelled) {
+          return
+        }
+
+        setMovieDescriptions((current) => {
+          const next = new Map(current)
+
+          next.set(group.key, {
+            description: null,
+            source: null,
+            version: descriptionLookupVersion,
+          })
+
+          return next
+        })
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingDescriptionKey(null)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [groupedMovies, movieDescriptions, viewMode])
 
   function toggleMovieGroup(key) {
     setExpandedMovieKeys((current) => {
@@ -720,10 +790,15 @@ function App() {
                 {groupedMovies.map((group) => {
                   const isOnlySearchMatch = search.trim() && groupedMovies.length === 1
                   const isExpanded = isOnlySearchMatch || expandedMovieKeys.has(group.key)
+                  const shouldShowDescription = viewMode === 'movies' && groupedMovies.length === 1
+                  const movieDescription = shouldShowDescription ? movieDescriptions.get(group.key) : null
 
                   return (
                     <MovieGroupCard
+                      description={movieDescription?.description}
+                      descriptionSource={movieDescription?.source}
                       group={group}
+                      isDescriptionLoading={shouldShowDescription && loadingDescriptionKey === group.key}
                       isExpanded={isExpanded}
                       key={group.key}
                       onAgeRating={setAgeRating}
@@ -754,7 +829,7 @@ function App() {
         >
           <Box>
             <Text>
-              A mis kinos on? v1.1 ©{' '}
+              A mis kinos on? v1.2 ©{' '}
               <Link
                 color="inherit"
                 href="https://www.kuvaja.ee"

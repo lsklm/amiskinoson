@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { normalizeAgeRating } from "./ageRating.js";
 import { normalizeLanguage, normalizeLanguageList } from "./language.js";
 
 const BASE_URL = "https://elektriteater.ee";
@@ -36,13 +37,116 @@ function dateKeyFromElektriteaterDate(value) {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+function releaseYear(value?: string | null) {
+  return value?.match(/\d{4}/)?.[0] ?? null;
+}
+
 function extractId(url, pattern) {
   if (!url) return null;
   return url.match(pattern)?.[1] ?? null;
 }
 
+function trailerUrl(value) {
+  const resolvedUrl = absoluteUrl(value);
+
+  if (!resolvedUrl) {
+    return null;
+  }
+
+  const url = new URL(resolvedUrl);
+  url.searchParams.delete("autoplay");
+
+  if (url.hostname.includes("youtube.com") && url.pathname.startsWith("/embed/")) {
+    const videoId = url.pathname.split("/").filter(Boolean).pop();
+    return videoId ? `https://www.youtube.com/watch?v=${videoId}` : resolvedUrl;
+  }
+
+  return url.toString();
+}
+
 function firstSrcFromSrcset(srcset) {
   return srcset?.split(",")[0]?.trim()?.split(/\s+/)[0] ?? null;
+}
+
+async function fetchMovieDetails(eventUrl) {
+  const resolvedUrl = absoluteUrl(eventUrl);
+
+  if (!resolvedUrl) {
+    return {};
+  }
+
+  const response = await fetch(resolvedUrl, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; CinemaScheduleCollector/1.0)",
+      Accept: "text/html,application/xhtml+xml",
+    },
+  });
+
+  if (!response.ok) {
+    return {};
+  }
+
+  const $ = cheerio.load(await response.text());
+  const details = {
+    originalTitle: cleanText($(".film__label").first().text()),
+    director: null,
+    productionYear: null,
+    ageRating: "",
+    trailerUrl: trailerUrl($(".film-detail__video .video__button").first().attr("href")),
+  };
+
+  $(".film__label").each((_, labelElement) => {
+    const label = $(labelElement);
+    const key = cleanText(label.text());
+    const valueElement = label.next();
+    const value =
+      cleanText(valueElement.find(".tag__text").first().text()) ||
+      cleanText(valueElement.text());
+
+    if (!key || !value) {
+      return;
+    }
+
+    if (/režissöör|director/i.test(key)) {
+      details.director = value;
+    }
+
+    if (/vanusepiirang|age/i.test(key)) {
+      details.ageRating = /not rated/i.test(value) ? "" : normalizeAgeRating(value);
+    }
+  });
+
+  const yearAndDuration = cleanText($(".film__data .film__content").eq(1).text());
+  details.productionYear = releaseYear(yearAndDuration);
+
+  return details;
+}
+
+async function enrichMovieDetails(showings) {
+  const detailUrls = [...new Set(showings.map((showing) => showing.eventUrl).filter(Boolean))];
+  const detailsByUrl = new Map();
+
+  await Promise.all(detailUrls.map(async (eventUrl) => {
+    try {
+      detailsByUrl.set(eventUrl, await fetchMovieDetails(eventUrl));
+    } catch (error) {
+      console.warn(`Elektriteater movie detail lookup failed for "${eventUrl}": ${error.message}`);
+      detailsByUrl.set(eventUrl, {});
+    }
+  }));
+
+  return showings.map((showing) => {
+    const details = detailsByUrl.get(showing.eventUrl) ?? {};
+
+    return {
+      ...showing,
+      originalTitle: details.originalTitle || showing.originalTitle,
+      director: details.director ?? null,
+      productionYear: details.productionYear ?? null,
+      ageRating: details.ageRating || showing.ageRating,
+      trailerUrl: details.trailerUrl || showing.trailerUrl,
+    };
+  });
 }
 
 function imageUrl(value, { width, height = null }) {
@@ -162,5 +266,5 @@ export async function getElektriteaterSchedule(dateKey = todayInTallinn()) {
     });
   });
 
-  return showings.filter((showing) => showing.title && showing.startsAt);
+  return enrichMovieDetails(showings.filter((showing) => showing.title && showing.startsAt));
 }

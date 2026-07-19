@@ -7,6 +7,7 @@ import {
   formatTime,
   formatTitleSuffix,
   inlineFilterStyles,
+  isSameMovieTitle,
   metadataFilterStyles,
   normalizeAgeRatingFilter,
   normalizeLanguageFilter,
@@ -15,6 +16,9 @@ import {
 
 export function MovieGroupCard({
   group,
+  description,
+  descriptionSource,
+  isDescriptionLoading = false,
   isExpanded,
   onAgeRating,
   onCinema,
@@ -26,6 +30,8 @@ export function MovieGroupCard({
   titleLinkEnabled = true,
 }) {
   const movie = group.movie
+  const usesDescriptionLayout = Boolean(description || isDescriptionLoading)
+  const showOriginalTitle = movie.originalTitle && !isSameMovieTitle(movie.title, movie.originalTitle)
 
   return (
     <Box
@@ -114,25 +120,32 @@ export function MovieGroupCard({
 
         <Box
           alignSelf="center"
-          gridColumn={{ md: '2', lg: 'auto' }}
+          gridColumn={{ md: '2', lg: usesDescriptionLayout && !toggleEnabled ? '2 / -1' : 'auto' }}
           minW="0"
           py={{ base: 3.5, md: 6 }}
           px={{ base: 5, md: 6 }}
         >
           <Grid
             alignItems="center"
-            columnGap={{ base: 3, md: 5 }}
-            rowGap={{ base: 1, md: 5 }}
+            columnGap={{ base: 3, md: usesDescriptionLayout ? 8 : 5, lg: usesDescriptionLayout ? 10 : 5 }}
+            rowGap={{ base: usesDescriptionLayout ? 3 : 1, md: 5 }}
             templateColumns={{
               base: toggleEnabled
                 ? 'minmax(0, 1fr) max-content'
                 : 'minmax(0, 1fr) max-content',
-              md: toggleEnabled
-                ? 'minmax(0, 1.5fr) minmax(120px, 0.65fr) minmax(130px, 0.8fr)'
+              md: usesDescriptionLayout
+                ? {
+                    md: 'minmax(0, 1fr) max-content',
+                    xl: 'minmax(220px, max-content) minmax(0, 1fr) max-content',
+                  }
                 : 'minmax(0, 1.5fr) minmax(120px, 0.65fr) minmax(130px, 0.8fr)',
             }}
           >
-            <Box minW="0">
+            <Box
+              gridColumn={{ base: '1', md: '1', xl: 'auto' }}
+              gridRow={{ base: usesDescriptionLayout ? '1' : 'auto', md: usesDescriptionLayout ? '1' : 'auto', xl: 'auto' }}
+              minW="0"
+            >
               <Heading as="h2" fontSize="lg" lineHeight="1.18">
                 {titleLinkEnabled ? (
                   <Box
@@ -151,33 +164,55 @@ export function MovieGroupCard({
                 <Box as="span" display="inline-block" w="2.5" />
                 <ImdbRatingInline rating={movie.imdbRating} url={movie.imdbUrl} />
               </Heading>
-              {movie.originalTitle && (
+              {showOriginalTitle && (
                 <Text color="gray.600" fontSize="sm" mt="0.5">
                   {movie.originalTitle}
                 </Text>
               )}
             </Box>
             <Box
-              color="gray.600"
+              color="gray.700"
+              display={usesDescriptionLayout ? 'block' : 'none'}
               fontSize="sm"
-              lineHeight="1.35"
+              gridColumn={{ base: '1 / -1', md: '1 / -1', xl: 'auto' }}
+              gridRow={{ base: '2', md: '2', xl: 'auto' }}
+              lineHeight="1.45"
               minW="0"
-              display={{ base: 'none', md: 'block' }}
-              textAlign={toggleEnabled ? 'right' : 'left'}
-              whiteSpace={{ base: 'nowrap', md: 'normal' }}
             >
               <Text>
-                {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
+                {isDescriptionLoading ? 'Laen kirjeldust...' : description}
+                {description && descriptionSource && (
+                  <Box as="span" color="gray.500">
+                    {' '}
+                    ({descriptionSource})
+                  </Box>
+                )}
               </Text>
             </Box>
+            {!usesDescriptionLayout && (
+              <Box
+                color="gray.600"
+                display={{ base: 'none', md: 'block' }}
+                fontSize="sm"
+                lineHeight="1.35"
+                minW="0"
+                textAlign={toggleEnabled ? 'right' : 'left'}
+                whiteSpace={{ base: 'nowrap', md: 'normal' }}
+              >
+                <Text>
+                  {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
+                </Text>
+              </Box>
+            )}
             <Box
               color="gray.600"
               fontSize="sm"
-              gridColumn={{ base: '2', md: 'auto' }}
+              gridColumn={{ base: '2', md: usesDescriptionLayout ? '2' : 'auto', xl: 'auto' }}
+              gridRow={{ base: usesDescriptionLayout ? '1' : 'auto', md: usesDescriptionLayout ? '1' : 'auto', xl: 'auto' }}
               lineHeight="1.35"
               minW="0"
               overflowWrap="anywhere"
-              textAlign={{ base: 'right', md: toggleEnabled ? 'right' : 'left' }}
+              textAlign={{ base: 'right', md: usesDescriptionLayout || toggleEnabled ? 'right' : 'left' }}
               whiteSpace={{ base: 'nowrap', md: 'normal' }}
             >
               {group.languages.length > 0 && (
@@ -199,7 +234,7 @@ export function MovieGroupCard({
                   ))}
                 </Text>
               )}
-              <Text display={{ base: 'block', md: 'none' }}>
+              <Text display={{ base: 'block', md: usesDescriptionLayout ? 'block' : 'none' }}>
                 {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
               </Text>
               {movie.ageRating && (
@@ -210,10 +245,33 @@ export function MovieGroupCard({
                   borderWidth="1px"
                   color="#087553"
                   cursor="pointer"
-                  display={{ base: 'inline-flex', md: 'none' }}
+                  display={{ base: toggleEnabled ? 'none' : 'inline-flex', md: 'none' }}
                   fontSize="xs"
                   fontWeight="800"
                   mt="1"
+                  onClick={() => onAgeRating(normalizeAgeRatingFilter(movie.ageRating))}
+                  px="1.5"
+                  py="0.5"
+                  type="button"
+                  variant="outline"
+                  whiteSpace="nowrap"
+                  _hover={{ bg: '#f5fbf8', borderColor: '#087553' }}
+                >
+                  {movie.ageRating}
+                </Badge>
+              )}
+              {movie.ageRating && usesDescriptionLayout && (
+                <Badge
+                  as="button"
+                  borderColor="#087553"
+                  borderRadius="full"
+                  borderWidth="1px"
+                  color="#087553"
+                  cursor="pointer"
+                  display={{ base: 'none', md: 'inline-flex' }}
+                  fontSize="xs"
+                  fontWeight="800"
+                  mt="1.5"
                   onClick={() => onAgeRating(normalizeAgeRatingFilter(movie.ageRating))}
                   px="1.5"
                   py="0.5"
@@ -233,15 +291,43 @@ export function MovieGroupCard({
           alignItems="center"
           alignSelf="center"
           columnGap={{ base: 3, md: 3, lg: 6 }}
-          display={{ base: toggleEnabled ? 'grid' : 'none', md: 'grid' }}
+          display={{
+            base: toggleEnabled ? 'grid' : 'none',
+            md: usesDescriptionLayout && !toggleEnabled ? 'none' : 'grid',
+          }}
           gridColumn={{ md: '2', lg: 'auto' }}
-          gridTemplateColumns={{ base: 'auto 1fr', md: 'auto 1fr', lg: 'auto auto' }}
+          gridTemplateColumns={{ base: 'auto 1fr', md: 'auto 1fr', lg: 'max-content max-content' }}
+          justifyContent={{ lg: 'end' }}
           justifyItems={{ base: 'stretch', md: 'stretch', lg: 'end' }}
           p={{ base: 5, md: 6 }}
           pt={{ base: 0, md: 0, lg: 6 }}
           rowGap="3"
         >
-          {movie.ageRating && (
+          {movie.ageRating && toggleEnabled && (
+            <Badge
+              as="button"
+              borderColor="#087553"
+              borderRadius="full"
+              borderWidth="1px"
+              color="#087553"
+              cursor="pointer"
+              display={{ base: 'inline-flex', md: 'none' }}
+              fontSize="xs"
+              fontWeight="800"
+              gridColumn="1"
+              justifySelf="start"
+              onClick={() => onAgeRating(normalizeAgeRatingFilter(movie.ageRating))}
+              px="1.5"
+              py="0.5"
+              type="button"
+              variant="outline"
+              whiteSpace="nowrap"
+              _hover={{ bg: '#f5fbf8', borderColor: '#087553' }}
+            >
+              {movie.ageRating}
+            </Badge>
+          )}
+          {movie.ageRating && !usesDescriptionLayout && (
             <Badge
               as="button"
               borderColor="#087553"
@@ -252,7 +338,7 @@ export function MovieGroupCard({
               display={{ base: 'none', md: 'inline-flex' }}
               fontSize="xs"
               fontWeight="800"
-              justifySelf={{ base: 'start', md: 'start', lg: 'start' }}
+              justifySelf={{ base: 'start', md: 'start', lg: 'end' }}
               onClick={() => onAgeRating(normalizeAgeRatingFilter(movie.ageRating))}
               px="1.5"
               py="0.5"
@@ -270,7 +356,11 @@ export function MovieGroupCard({
               borderRadius="12px"
               color="white"
               fontWeight="800"
-              gridColumn={{ base: movie.ageRating ? '2' : '1 / -1', md: movie.ageRating ? '2' : '1 / -1', lg: '2' }}
+              gridColumn={{
+                base: movie.ageRating ? '2' : '1 / -1',
+                md: movie.ageRating && !usesDescriptionLayout ? '2' : '1 / -1',
+                lg: movie.ageRating && !usesDescriptionLayout ? '2' : '1 / -1',
+              }}
               justifySelf="end"
               onClick={onToggle}
               px="3.5"

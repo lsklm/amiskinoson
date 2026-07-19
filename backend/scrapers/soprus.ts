@@ -55,6 +55,80 @@ function extractShowingId(bookingUrl) {
   return bookingUrl.match(/\/checkout\/([^/?#]+)/)?.[1] ?? null;
 }
 
+function cleanText(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function releaseYear(value?: string | null) {
+  return value?.match(/\d{4}/)?.[0] ?? null;
+}
+
+async function fetchMovieDetails(eventUrl) {
+  const resolvedUrl = absoluteUrl(eventUrl);
+
+  if (!resolvedUrl) {
+    return {};
+  }
+
+  const response = await fetch(resolvedUrl, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; CinemaScheduleCollector/1.0)",
+      Accept: "text/html,application/xhtml+xml",
+    },
+  });
+
+  if (!response.ok) {
+    return {};
+  }
+
+  const $ = cheerio.load(await response.text());
+  const originalTitle = cleanText($(".title-secondary").first().text()).replace(/^\((.*)\)$/, "$1");
+  let director = null;
+
+  $(".film-detail").each((_, detailElement) => {
+    const detail = $(detailElement);
+    const key = cleanText(detail.find("strong").first().text());
+    const value = cleanText(detail.find("p").last().text());
+
+    if (/režissöör|director/i.test(key)) {
+      director = value;
+    }
+  });
+
+  const year = releaseYear($(".film-details > div").first().find("p").map((_, item) => cleanText($(item).text())).get().join(" "));
+
+  return {
+    originalTitle,
+    director,
+    productionYear: year,
+  };
+}
+
+async function enrichMovieDetails(showings) {
+  const detailUrls = [...new Set(showings.map((showing) => showing.eventUrl).filter(Boolean))];
+  const detailsByUrl = new Map();
+
+  await Promise.all(detailUrls.map(async (eventUrl) => {
+    try {
+      detailsByUrl.set(eventUrl, await fetchMovieDetails(eventUrl));
+    } catch (error) {
+      console.warn(`Sõprus movie detail lookup failed for "${eventUrl}": ${error.message}`);
+      detailsByUrl.set(eventUrl, {});
+    }
+  }));
+
+  return showings.map((showing) => {
+    const details = detailsByUrl.get(showing.eventUrl) ?? {};
+
+    return {
+      ...showing,
+      originalTitle: details.originalTitle || showing.originalTitle,
+      director: details.director ?? null,
+      productionYear: details.productionYear ?? null,
+    };
+  });
+}
+
 export async function getSoprusSchedule(dateKey = todayInTallinn()) {
   const response = await fetch(`${BASE_URL}/kinokava/`, {
     headers: {
@@ -117,5 +191,5 @@ export async function getSoprusSchedule(dateKey = todayInTallinn()) {
     });
   });
 
-  return showings.filter((showing) => showing.title && showing.startsAt);
+  return enrichMovieDetails(showings.filter((showing) => showing.title && showing.startsAt));
 }

@@ -11,3 +11,23 @@ export async function getShowings({ date = 'today', refresh = false } = {}) {
 
   return response.data
 }
+
+interface MovieDescriptionParams {
+  title?: string | null
+  originalTitle?: string | null
+  imdbId?: string | null
+  imdbUrl?: string | null
+}
+
+export async function getMovieDescription({ title, originalTitle, imdbId, imdbUrl }: MovieDescriptionParams) {
+  const response = await axios.get('/api/movie-description', {
+    params: {
+      title,
+      originalTitle,
+      imdbId,
+      imdbUrl,
+    },
+  })
+
+  return response.data
+}
