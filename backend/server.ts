@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getApolloRegionalSchedule } from "./scrapers/apollo.js";
@@ -14,6 +15,20 @@ import { getSoprusSchedule } from "./scrapers/soprus.js";
 import { getViimsiSchedule } from "./scrapers/viimsi.js";
 import { getCached, getCacheEntries } from "./services/cache.js";
 import { enrichShowingsWithMovieMetadata, getMovieDescription } from "./services/movieMetadata.js";
+import {
+  buildSeoMeta,
+  cinemaFromPathSegments,
+  cityFromPathSegments,
+  cityPath,
+  knownCinemaLocations,
+  ogImageUrl,
+  pathIncludesTomorrow,
+  shouldNoindexQuery,
+  siteOrigin,
+  uniqueCities,
+  viewModeFromPathSegments,
+} from "./shared/seoRoutes.js";
+import type { ViewMode } from "./shared/seoRoutes.js";
 
 const app = express();
 const port = process.env.PORT ?? 3000;
@@ -72,6 +87,163 @@ function selectedDateKey(date = "today") {
   }
 
   return dateKeyInTallinn(now);
+}
+
+function escapeHtml(value) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function requestPathSegments(req) {
+  return req.path
+    .replace(/^\/+|\/+$/g, "")
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => decodeURIComponent(segment).toLocaleLowerCase("et-EE"));
+}
+
+function buildSeo(req) {
+  const segments = requestPathSegments(req);
+  const selectedDate = pathIncludesTomorrow(segments) || req.query.date === "tomorrow" ? "tomorrow" : "today";
+  const viewMode = viewModeFromPathSegments(segments) ?? "showings";
+  const city = cityFromPathSegments(segments) ?? "Tallinn";
+  const cinema = cinemaFromPathSegments(segments) ?? req.query.cinema?.toString() ?? "all";
+  const search = (req.query.otsi?.toString() ?? req.query.q?.toString() ?? "").trim();
+  const canonicalUrl = new URL(req.path, siteOrigin);
+  const queryParams = new URLSearchParams();
+
+  Object.entries(req.query).forEach(([key, value]) => {
+    if (value !== undefined) {
+      queryParams.set(key, Array.isArray(value) ? value.join(",") : value.toString());
+    }
+  });
+
+  const robots = shouldNoindexQuery(queryParams) ? "noindex,follow" : "index,follow";
+  const seo = buildSeoMeta({
+    city,
+    cinema,
+    search,
+    selectedDate,
+    viewMode,
+  });
+
+  canonicalUrl.hash = "";
+
+  return {
+    canonicalUrl: canonicalUrl.toString(),
+    description: seo.description,
+    imageUrl: ogImageUrl,
+    robots,
+    title: seo.title,
+  };
+}
+
+function sitemapUrl(pathname, priority) {
+  return [
+    "  <url>",
+    `    <loc>${siteOrigin}${pathname}</loc>`,
+    "    <changefreq>hourly</changefreq>",
+    `    <priority>${priority.toFixed(1)}</priority>`,
+    "  </url>",
+  ].join("\n");
+}
+
+function htmlLink(href, label) {
+  return `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
+}
+
+function buildSeoFallbackHtml(seo) {
+  const cityLinks = uniqueCities()
+    .map((city) => htmlLink(cityPath(city, "today", "showings"), city === "all" ? "Kõik linnad" : city))
+    .join(" ");
+  const cinemaLinks = [...knownCinemaLocations]
+    .sort((left, right) => left.cinema.localeCompare(right.cinema, "et-EE"))
+    .map((location) => htmlLink(cityPath(location.city, "today", "showings", location.cinema), location.cinema))
+    .join(" ");
+
+  return [
+    '<noscript id="seo-content">',
+    '<section aria-label="A mis kinos on? info">',
+    "<h1>A mis kinos on?</h1>",
+    `<p>${escapeHtml(seo.description)}</p>`,
+    "<nav aria-label=\"Kinokava lingid\">",
+    `<p><strong>Päevad:</strong> ${htmlLink(cityPath("all", "today", "showings"), "Täna")} ${htmlLink(cityPath("all", "tomorrow", "showings"), "Homme")}</p>`,
+    `<p><strong>Linnad:</strong> ${cityLinks}</p>`,
+    `<p><strong>Kinod:</strong> ${cinemaLinks}</p>`,
+    "</nav>",
+    "</section>",
+    "</noscript>",
+  ].join("");
+}
+
+function buildSitemapXml() {
+  const urls = [sitemapUrl("/", 1)];
+
+  for (const viewMode of ["showings", "movies"] satisfies ViewMode[]) {
+    for (const city of uniqueCities()) {
+      urls.push(sitemapUrl(cityPath(city, "today", viewMode), city === "all" ? 0.9 : 0.8));
+      urls.push(sitemapUrl(cityPath(city, "tomorrow", viewMode), city === "all" ? 0.8 : 0.7));
+    }
+  }
+
+  for (const location of knownCinemaLocations) {
+    urls.push(sitemapUrl(cityPath(location.city, "today", "showings", location.cinema), 0.7));
+    urls.push(sitemapUrl(cityPath(location.city, "tomorrow", "showings", location.cinema), 0.6));
+  }
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls,
+    "</urlset>",
+    "",
+  ].join("\n");
+}
+
+function injectSeo(html, seo) {
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(seo.title)}</title>`)
+    .replace(
+      /<meta\s+name="description"[\s\S]*?\/>/,
+      `<meta name="description" content="${escapeHtml(seo.description)}" />`,
+    )
+    .replace(
+      /<meta\s+name="robots"[\s\S]*?\/>/,
+      `<meta name="robots" content="${escapeHtml(seo.robots)}" />`,
+    )
+    .replace(/<link\s+rel="canonical"[\s\S]*?\/>/, `<link rel="canonical" href="${escapeHtml(seo.canonicalUrl)}" />`)
+    .replace(
+      /<meta\s+property="og:title"[\s\S]*?\/>/,
+      `<meta property="og:title" content="${escapeHtml(seo.title)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:description"[\s\S]*?\/>/,
+      `<meta property="og:description" content="${escapeHtml(seo.description)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:url"[\s\S]*?\/>/,
+      `<meta property="og:url" content="${escapeHtml(seo.canonicalUrl)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:image"[\s\S]*?\/>/,
+      `<meta property="og:image" content="${escapeHtml(seo.imageUrl)}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:title"[\s\S]*?\/>/,
+      `<meta name="twitter:title" content="${escapeHtml(seo.title)}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:description"[\s\S]*?\/>/,
+      `<meta name="twitter:description" content="${escapeHtml(seo.description)}" />`,
+    )
+    .replace(
+      /<meta\s+name="twitter:image"[\s\S]*?\/>/,
+      `<meta name="twitter:image" content="${escapeHtml(seo.imageUrl)}" />`,
+    )
+    .replace('<div id="seo-fallback"></div>', buildSeoFallbackHtml(seo));
 }
 
 function apolloDateFromKey(dateKey) {
@@ -322,10 +494,22 @@ app.get("/api/movie-description", async (req, res, next) => {
   }
 });
 
-app.use(express.static(frontendDistDirectory));
+app.get("/sitemap.xml", (req, res) => {
+  res.set("Cache-Control", "public, max-age=3600");
+  res.type("application/xml").send(buildSitemapXml());
+});
+
+app.use(express.static(frontendDistDirectory, { index: false }));
 
 app.get(/^(?!\/api(?:\/|$)).*/, (req, res) => {
-  res.sendFile(frontendIndexPath);
+  fs.readFile(frontendIndexPath, "utf8", (error, html) => {
+    if (error) {
+      res.sendFile(frontendIndexPath);
+      return;
+    }
+
+    res.type("html").send(injectSeo(html, buildSeo(req)));
+  });
 });
 
 app.use((error, req, res, next) => {

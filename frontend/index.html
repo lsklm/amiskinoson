@@ -1,12 +1,53 @@
 <!doctype html>
-<html lang="en">
+<html lang="et">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="A mis kinos on? koondab Eesti kinode tänased ja homsed seansid ühte mugavasse otsitavasse vaatesse."
+    />
+    <meta name="robots" content="index,follow" />
+    <meta name="theme-color" content="#0f9f6e" />
+    <link rel="canonical" href="https://amiskinoson.ee/" />
+    <meta property="og:locale" content="et_EE" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="A mis kinos on?" />
+    <meta property="og:title" content="A mis kinos on? - tänane kinokava Eestis" />
+    <meta
+      property="og:description"
+      content="Eesti kinode tänased ja homsed seansid ühes mugavas otsitavas vaates."
+    />
+    <meta property="og:url" content="https://amiskinoson.ee/" />
+    <meta property="og:image" content="https://amiskinoson.ee/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="A mis kinos on? - tänane kinokava Eestis" />
+    <meta
+      name="twitter:description"
+      content="Eesti kinode tänased ja homsed seansid ühes mugavas otsitavas vaates."
+    />
+    <meta name="twitter:image" content="https://amiskinoson.ee/og-image.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "A mis kinos on?",
+        "url": "https://amiskinoson.ee/",
+        "inLanguage": "et-EE",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://amiskinoson.ee/filmid/koik?otsi={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    </script>
     <title>A mis kinos on?</title>
   </head>
   <body>
+    <div id="seo-fallback"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

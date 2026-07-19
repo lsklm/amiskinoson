@@ -1,0 +1,133 @@
+const baseUrl = process.env.SEO_SMOKE_BASE_URL ?? 'http://127.0.0.1:3000'
+
+function assert(condition, message) {
+  if (!condition) {
+    throw new Error(message)
+  }
+}
+
+async function getText(path) {
+  const response = await fetch(`${baseUrl}${path}`)
+
+  assert(response.ok, `${path} returned ${response.status}`)
+
+  return response.text()
+}
+
+function tagContent(html, selector) {
+  if (selector === 'title') {
+    return html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? null
+  }
+
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = html.match(new RegExp(`<meta\\s+${escapedSelector}\\s+content="([^"]*)"\\s*\\/>`))
+
+  return match?.[1] ?? null
+}
+
+function canonicalHref(html) {
+  return html.match(/<link\s+rel="canonical"\s+href="([^"]*)"\s*\/>/)?.[1] ?? null
+}
+
+async function assertPage(path, checks) {
+  const html = await getText(path)
+
+  if (checks.titleIncludes) {
+    const title = tagContent(html, 'title')
+
+    assert(title?.includes(checks.titleIncludes), `${path} title did not include "${checks.titleIncludes}". Got: ${title}`)
+  }
+
+  if (checks.descriptionIncludes) {
+    const description = tagContent(html, 'name="description"')
+
+    assert(
+      description?.includes(checks.descriptionIncludes),
+      `${path} description did not include "${checks.descriptionIncludes}". Got: ${description}`,
+    )
+  }
+
+  if (checks.robots) {
+    const robots = tagContent(html, 'name="robots"')
+
+    assert(robots === checks.robots, `${path} robots mismatch. Expected: ${checks.robots}. Got: ${robots}`)
+  }
+
+  if (checks.canonical) {
+    const canonical = canonicalHref(html)
+
+    assert(canonical === checks.canonical, `${path} canonical mismatch. Expected: ${checks.canonical}. Got: ${canonical}`)
+  }
+
+  if (checks.ogUrl) {
+    const ogUrl = tagContent(html, 'property="og:url"')
+
+    assert(ogUrl === checks.ogUrl, `${path} og:url mismatch. Expected: ${checks.ogUrl}. Got: ${ogUrl}`)
+  }
+
+  for (const expectedHtml of checks.includes ?? []) {
+    assert(html.includes(expectedHtml), `${path} missing expected HTML: ${expectedHtml}`)
+  }
+}
+
+async function main() {
+  await assertPage('/', {
+    titleIncludes: 'Tänane kinokava Tallinn',
+    descriptionIncludes: 'Tallinn tänased kinoseansid',
+    canonical: 'https://amiskinoson.ee/',
+    robots: 'index,follow',
+    includes: [
+      '<noscript id="seo-content">',
+      '<h1>A mis kinos on?</h1>',
+      '<a href="/seansid/koik">Kõik linnad</a>',
+      '<a href="/seansid/tallinn/apollo-kino-plaza">Apollo Kino Plaza</a>',
+      '<a href="/seansid/tartu/elektriteater">Elektriteater</a>',
+    ],
+  })
+
+  await assertPage('/seansid/koik', {
+    titleIncludes: 'Tänane kinokava Eestis',
+    canonical: 'https://amiskinoson.ee/seansid/koik',
+    robots: 'index,follow',
+  })
+
+  await assertPage('/seansid/tallinn/apollo-kino-plaza?otsi=Vaiana&keel=eesti', {
+    titleIncludes: 'Tänane kinokava Apollo Kino Plaza - Vaiana',
+    descriptionIncludes: 'Otsingu &quot;Vaiana&quot; tulemused Eesti kinode tänaste seansside hulgas',
+    canonical: 'https://amiskinoson.ee/seansid/tallinn/apollo-kino-plaza',
+    ogUrl: 'https://amiskinoson.ee/seansid/tallinn/apollo-kino-plaza',
+    robots: 'noindex,follow',
+  })
+
+  await assertPage('/filmid/tartu', {
+    titleIncludes: 'Filmid Tartu',
+    canonical: 'https://amiskinoson.ee/filmid/tartu',
+  })
+
+  await assertPage('/seansid/koik/homme', {
+    titleIncludes: 'Homne kinokava Eestis',
+    canonical: 'https://amiskinoson.ee/seansid/koik/homme',
+  })
+
+  const sitemap = await getText('/sitemap.xml')
+
+  for (const expectedUrl of [
+    'https://amiskinoson.ee/seansid/koik/homme',
+    'https://amiskinoson.ee/filmid/tartu',
+    'https://amiskinoson.ee/seansid/tallinn/apollo-kino-plaza',
+    'https://amiskinoson.ee/seansid/tartu/elektriteater',
+  ]) {
+    assert(sitemap.includes(`<loc>${expectedUrl}</loc>`), `/sitemap.xml missing ${expectedUrl}`)
+  }
+
+  const robots = await getText('/robots.txt')
+
+  assert(robots.includes('Sitemap: https://amiskinoson.ee/sitemap.xml'), '/robots.txt missing sitemap link')
+
+  console.log(`SEO smoke tests passed against ${baseUrl}`)
+}
+
+main().catch((error) => {
+  console.error(error.message)
+  process.exit(1)
+})

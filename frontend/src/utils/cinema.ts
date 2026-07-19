@@ -1,4 +1,18 @@
-export const defaultCity = 'Tallinn'
+import {
+  cinemaFromPathSegments,
+  cinemaNamesToSlugs,
+  cityFromPathSegments,
+  cityNamesToSlugs,
+  cityPath,
+  defaultCity,
+  knownCinemaLocations,
+  pathIncludesTomorrow,
+  viewModeFromPathSegments,
+} from '../../../backend/shared/seoRoutes'
+import type { ViewMode } from '../../../backend/shared/seoRoutes'
+
+export { cityPath, defaultCity, knownCinemaLocations }
+export type { ViewMode }
 
 export interface Showing {
   provider?: string
@@ -55,8 +69,6 @@ export interface UrlFilters {
   ageRating: string
   imdbRating: string
 }
-
-export type ViewMode = 'showings' | 'movies'
 
 export const emptyShowings: Showing[] = []
 
@@ -192,31 +204,6 @@ export function movieKey(showing: Showing) {
 export function sortedUnique(values: Array<string | null | undefined>) {
   return [...new Set(values.filter(Boolean) as string[])].sort(estonianCollator.compare)
 }
-
-export const knownCinemaLocations = [
-  { city: 'Kärdla', cinema: 'Hiiumaa Kino' },
-  { city: 'Jõhvi', cinema: 'Apollo Kino Jõhvi' },
-  { city: 'Keila', cinema: 'Apollo Kino Keila' },
-  { city: 'Kuressaare', cinema: 'Apollo Kino Saaremaa' },
-  { city: 'Narva', cinema: 'Apollo Kino Astri' },
-  { city: 'Pärnu', cinema: 'Apollo Kino Pärnu' },
-  { city: 'Rakvere', cinema: 'Rakvere Teatrikino' },
-  { city: 'Tallinn', cinema: 'Apollo Kino Kristiine' },
-  { city: 'Tallinn', cinema: 'Apollo Kino Mustamäe' },
-  { city: 'Tallinn', cinema: 'Apollo Kino Plaza' },
-  { city: 'Tallinn', cinema: 'Apollo Kino Solaris' },
-  { city: 'Tallinn', cinema: 'Apollo Kino Ülemiste' },
-  { city: 'Tallinn', cinema: 'Artis' },
-  { city: 'Tallinn', cinema: 'Cinamon Kosmos' },
-  { city: 'Tallinn', cinema: 'Kino Sõprus' },
-  { city: 'Tartu', cinema: 'Apollo Kino Eeden' },
-  { city: 'Tartu', cinema: 'Apollo Kino Lõunakeskus' },
-  { city: 'Tartu', cinema: 'Apollo Kino Tasku' },
-  { city: 'Tartu', cinema: 'Elektriteater' },
-  { city: 'Tõrva', cinema: 'Kino Koit' },
-  { city: 'Viimsi', cinema: 'Viimsi Kino' },
-  { city: 'Viljandi', cinema: 'Apollo Kino Viljandi' },
-]
 
 function dateKeyToEstonianDate(dateKey?: string | null) {
   const match = dateKey?.match(/^(\d{4})-(\d{2})-(\d{2})$/)
@@ -386,73 +373,11 @@ export function officialCinemaDetailsForSource(sourceName: string, cinemaName?: 
   }
 }
 
-const citySlugs = new Map([
-  ['koik', 'all'],
-  ['johvi', 'Jõhvi'],
-  ['kardla', 'Kärdla'],
-  ['keila', 'Keila'],
-  ['kuressaare', 'Kuressaare'],
-  ['narva', 'Narva'],
-  ['parnu', 'Pärnu'],
-  ['rakvere', 'Rakvere'],
-  ['tallinn', 'Tallinn'],
-  ['tartu', 'Tartu'],
-  ['torva', 'Tõrva'],
-  ['viimsi', 'Viimsi'],
-  ['viljandi', 'Viljandi'],
-])
-
-const cityNamesToSlugs = new Map([...citySlugs.entries()].map(([slug, city]) => [city, slug]))
-const viewSlugs = new Map<string, ViewMode>([
-  ['seansid', 'showings'],
-  ['filmid', 'movies'],
-])
-const viewModesToSlugs = new Map([...viewSlugs.entries()].map(([slug, viewMode]) => [viewMode, slug]))
-const allCitiesSlug = 'koik'
-
 function pathSegments() {
   return window.location.pathname
     .replace(/^\/+|\/+$/g, '')
     .split('/')
     .filter(Boolean)
-}
-
-function pathViewMode() {
-  const viewSegment = pathSegments().find((segment) =>
-    viewSlugs.has(decodeURIComponent(segment).toLocaleLowerCase('et-EE')),
-  )
-
-  if (!viewSegment) {
-    return null
-  }
-
-  return viewSlugs.get(decodeURIComponent(viewSegment).toLocaleLowerCase('et-EE')) ?? null
-}
-
-function cityFromPath() {
-  const citySegment = pathSegments().find((segment) => {
-    const normalizedSegment = decodeURIComponent(segment).toLocaleLowerCase('et-EE')
-
-    return normalizedSegment !== 'homme' && !viewSlugs.has(normalizedSegment)
-  })
-
-  if (!citySegment) {
-    return null
-  }
-
-  return citySlugs.get(decodeURIComponent(citySegment).toLocaleLowerCase('et-EE')) ?? null
-}
-
-function pathIncludesTomorrow() {
-  return pathSegments().includes('homme')
-}
-
-function cityPath(city: string, selectedDate: 'today' | 'tomorrow', viewMode: ViewMode) {
-  const citySlug = city === 'all' ? allCitiesSlug : cityNamesToSlugs.get(city)
-  const viewSlug = viewModesToSlugs.get(viewMode)
-  const segments = [viewSlug, citySlug, selectedDate === 'tomorrow' ? 'homme' : null].filter(Boolean)
-
-  return segments.length > 0 ? `/${segments.join('/')}` : '/'
 }
 
 export function normalizeLanguageFilter(value: string) {
@@ -491,10 +416,12 @@ export function normalizeImdbRatingFilter(value: string) {
 export function getUrlFilters(): UrlFilters {
   const params = new URLSearchParams(window.location.search)
   const queryDate = params.get('date')
-  const date = pathIncludesTomorrow() || queryDate === 'tomorrow' ? 'tomorrow' : 'today'
-  const pathCity = cityFromPath()
+  const segments = pathSegments()
+  const date = pathIncludesTomorrow(segments) || queryDate === 'tomorrow' ? 'tomorrow' : 'today'
+  const pathCity = cityFromPathSegments(segments)
+  const pathCinema = cinemaFromPathSegments(segments)
   const queryView = params.get('vaade') ?? params.get('view')
-  const viewMode = pathViewMode() ?? (queryView === 'filmid' || queryView === 'movies' ? 'movies' : 'showings')
+  const viewMode = viewModeFromPathSegments(segments) ?? (queryView === 'filmid' || queryView === 'movies' ? 'movies' : 'showings')
 
   return {
     date,
@@ -502,7 +429,7 @@ export function getUrlFilters(): UrlFilters {
     search: params.get('otsi') ?? params.get('q') ?? '',
     exactMovieKey: params.get('film'),
     city: pathCity ?? params.get('linn') ?? defaultCity,
-    cinema: params.get('cinema') ?? 'all',
+    cinema: pathCinema ?? params.get('cinema') ?? 'all',
     language: params.get('keel') ?? params.get('language') ?? 'all',
     ageRating: params.get('vanus') ?? params.get('rating') ?? 'all',
     imdbRating: params.get('hinne') ?? 'all',
@@ -522,7 +449,7 @@ export function buildFilterUrl({ selectedDate, viewMode, search, exactMovieKey, 
 }) {
   const params = new URLSearchParams()
   const trimmedSearch = search.trim()
-  const path = cityPath(city, selectedDate, viewMode)
+  const path = cityPath(city, selectedDate, viewMode, cinema)
 
   if (trimmedSearch) {
     params.set('otsi', trimmedSearch)
@@ -536,7 +463,7 @@ export function buildFilterUrl({ selectedDate, viewMode, search, exactMovieKey, 
     params.set('linn', city)
   }
 
-  if (cinema !== 'all') {
+  if (cinema !== 'all' && !cinemaNamesToSlugs.has(cinema)) {
     params.set('cinema', cinema)
   }
 

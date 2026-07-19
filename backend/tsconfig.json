@@ -13,6 +13,6 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["server.ts", "scrapers/**/*.ts", "services/**/*.ts"],
+  "include": ["server.ts", "scrapers/**/*.ts", "services/**/*.ts", "shared/**/*.ts"],
   "exclude": ["dist", "node_modules", ".cache"]
 }

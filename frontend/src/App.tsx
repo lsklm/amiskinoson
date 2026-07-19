@@ -25,6 +25,7 @@ import { MovieGroupCard } from './components/MovieGroupCard'
 import { ShowingCard } from './components/ShowingCard'
 import {
   buildFilterUrl,
+  cityPath,
   defaultCity,
   emptyShowings,
   formatCacheTime,
@@ -40,6 +41,7 @@ import {
   showingKey,
   sortedUnique,
 } from './utils/cinema'
+import { applyPageSeo, buildPageSeo } from './utils/seo'
 
 function matchesSelectedCity(showingCity, selectedCity) {
   if (selectedCity === 'all') {
@@ -425,6 +427,27 @@ function App() {
       cinemas: cinemaDetails.sort((left, right) => left.name.localeCompare(right.name, 'et-EE')),
     }))
   }, [data?.dateKey])
+  const seoCityLinks = useMemo(
+    () => [
+      { cityName: 'all', label: 'Kõik' },
+      ...sortedUnique(knownCinemaLocations.map((location) => location.city)).map((cityName) => ({
+        cityName,
+        label: cityName,
+      })),
+    ],
+    [],
+  )
+  const seoCinemaLinks = useMemo(
+    () =>
+      [...knownCinemaLocations]
+        .sort((left, right) => left.cinema.localeCompare(right.cinema, 'et-EE'))
+        .map((location) => ({
+          cityName: location.city,
+          cinemaName: location.cinema,
+          label: officialCinemaDetails[location.cinema]?.officialName ?? location.cinema,
+        })),
+    [],
+  )
 
   const groupedMovies = useMemo(() => {
     const groups = new Map()
@@ -459,6 +482,20 @@ function App() {
       })
       .sort((left, right) => new Date(left.showings[0].startsAt) - new Date(right.showings[0].startsAt))
   }, [filteredShowings])
+
+  useEffect(() => {
+    applyPageSeo(
+      buildPageSeo({
+        city,
+        cinema,
+        filteredShowingCount: filteredShowings.length,
+        movieCount: groupedMovies.length,
+        search,
+        selectedDate,
+        viewMode,
+      }),
+    )
+  }, [cinema, city, filteredShowings.length, groupedMovies.length, search, selectedDate, viewMode])
 
   const preferredMovieMetadata = useMemo(() => {
     const metadata = new Map()
@@ -819,40 +856,77 @@ function App() {
         <Box
           as="footer"
           color="gray.600"
-          display="flex"
-          flexDirection={{ base: 'column', sm: 'row' }}
           fontSize="sm"
-          gap={{ base: 1, sm: 3 }}
-          justifyContent="space-between"
           mt="8"
           pb="2"
         >
-          <Box>
-            <Text>
-              A mis kinos on? v1.2 ©{' '}
-              <Link
-                color="inherit"
-                href="https://www.kuvaja.ee"
-                rel="noreferrer"
-                target="_blank"
-                textDecoration="none"
-                _hover={{ color: '#087553', textDecoration: 'underline' }}
-              >
-                OÜ Kuvaja
-              </Link>
-            </Text>
-            <Text fontSize="xs">
-              Filmiandmed ja pildid kuuluvad nende õiguste omanikele.
-            </Text>
-          </Box>
-          <Link
-            color="inherit"
-            href="mailto:info@kuvaja.ee"
-            textDecoration="none"
-            _hover={{ color: '#087553', textDecoration: 'underline' }}
+          <Box
+            display="flex"
+            flexDirection={{ base: 'column', sm: 'row' }}
+            gap={{ base: 1, sm: 3 }}
+            justifyContent="space-between"
           >
-            info@kuvaja.ee
-          </Link>
+            <Box>
+              <Text>
+                A mis kinos on? v1.3 ©{' '}
+                <Link
+                  color="inherit"
+                  href="https://www.kuvaja.ee"
+                  rel="noreferrer"
+                  target="_blank"
+                  textDecoration="none"
+                  _hover={{ color: '#087553', textDecoration: 'underline' }}
+                >
+                  OÜ Kuvaja
+                </Link>
+              </Text>
+              <Text fontSize="xs">
+                Filmiandmed ja pildid kuuluvad nende õiguste omanikele.
+              </Text>
+            </Box>
+            <Link
+              color="inherit"
+              href="mailto:info@kuvaja.ee"
+              textDecoration="none"
+              _hover={{ color: '#087553', textDecoration: 'underline' }}
+            >
+              info@kuvaja.ee
+            </Link>
+          </Box>
+          <Box display="grid" gap="1.5" mt="5">
+            <Box alignItems="baseline" display="flex" flexWrap="wrap" gap="1.5">
+              <Text as="span" color="gray.700" fontWeight="700">
+                Linnad:
+              </Text>
+              {seoCityLinks.map((link) => (
+                <Link
+                  color="inherit"
+                  href={cityPath(link.cityName, 'today', 'showings')}
+                  key={link.cityName}
+                  textDecoration="none"
+                  _hover={{ color: '#087553', textDecoration: 'underline' }}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </Box>
+            <Box alignItems="baseline" display="flex" flexWrap="wrap" gap="1.5">
+              <Text as="span" color="gray.700" fontWeight="700">
+                Kinod:
+              </Text>
+              {seoCinemaLinks.map((link) => (
+                <Link
+                  color="inherit"
+                  href={cityPath(link.cityName, 'today', 'showings', link.cinemaName)}
+                  key={link.cinemaName}
+                  textDecoration="none"
+                  _hover={{ color: '#087553', textDecoration: 'underline' }}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </Box>
+          </Box>
         </Box>
       </Box>
 

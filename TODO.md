@@ -19,17 +19,11 @@
 
 ## SEO
 
-- Add a concise default `<title>` and `<meta name="description">` for the app.
-- Generate route-specific titles and descriptions for `Seansid` and `Filmid`, including selected city, cinema, day, and movie search when present.
-- Add canonical URLs for pretty routes such as `/seansid/koik`, `/filmid/tallinn`, and selected city pages.
-- Add Open Graph and Twitter card metadata with a stable preview image, site name, title, description, and canonical URL.
-- Add structured data for the site using `WebSite` and `SearchAction`.
-- Add sitemap generation for static route combinations: all cities, `Seansid`, `Filmid`, today, and tomorrow.
-- Add `robots.txt` that points to the sitemap and allows indexing of public pages.
-- Make the app title, selected city, movie count, and screening count available in server-rendered or prerendered HTML if crawler support requires it.
-- Add internal links for all city pages and major cinema pages so crawlers can discover pretty URLs without interacting with filters.
+- Add richer structured data if useful, such as `Organization`, `MovieTheater`, or selected `Event` pages.
+- Add a smoke command that starts the backend on a temporary port, runs SEO smoke tests, and stops it automatically.
 - Review image tags for meaningful `alt`, stable dimensions, and preview image fallbacks.
-- Add SEO smoke tests that verify metadata for the home page, a city page, `Seansid`, and `Filmid`.
+- Submit `/sitemap.xml` in Google Search Console after deployment.
+- Monitor indexed query/filter pages and adjust `noindex,follow` rules if search engines still index noisy URLs.
 
 ## Data Quality
 
