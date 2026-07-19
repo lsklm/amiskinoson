@@ -9,6 +9,7 @@ import {
   inlineFilterStyles,
   metadataFilterStyles,
   normalizeAgeRatingFilter,
+  normalizeLanguageFilter,
   showingKey,
 } from '../utils/cinema'
 
@@ -180,7 +181,23 @@ export function MovieGroupCard({
               whiteSpace={{ base: 'nowrap', md: 'normal' }}
             >
               {group.languages.length > 0 && (
-                <Text>{`Keel: ${group.languages.join(', ')}`}</Text>
+                <Text>
+                  Keel:{' '}
+                  {group.languages.map((movieLanguage, index) => (
+                    <Box as="span" key={movieLanguage}>
+                      {index > 0 && ', '}
+                      <Box
+                        aria-label={`Filtreeri keele järgi: ${movieLanguage}`}
+                        as="button"
+                        onClick={() => onLanguage(normalizeLanguageFilter(movieLanguage))}
+                        type="button"
+                        {...metadataFilterStyles}
+                      >
+                        {movieLanguage}
+                      </Box>
+                    </Box>
+                  ))}
+                </Text>
               )}
               <Text display={{ base: 'block', md: 'none' }}>
                 {formatShowingCount(group.showings.length)}, {group.cinemas.length} kino
