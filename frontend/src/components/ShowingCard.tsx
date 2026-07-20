@@ -44,17 +44,28 @@ export function ShowingCard({
       overflow="hidden"
       rowGap={{ base: 0, lg: 0 }}
       templateColumns={{
-        base: '144px 62px minmax(0, 1fr)',
+        base: '118px minmax(0, 1fr) minmax(0, 1fr)',
         md: 'minmax(300px, 36vw) minmax(0, 1fr) auto',
         lg: '180px 8px 72px minmax(220px, 1fr) 340px 210px 14px',
       }}
       templateRows={{ base: 'auto auto auto', md: 'auto auto', lg: 'auto' }}
     >
       <Box
+        aria-hidden="true"
         alignSelf="stretch"
-        aspectRatio={{ md: '16 / 9', lg: '16 / 9' }}
+        borderRightColor="gray.200"
+        borderRightWidth="1px"
+        display={{ base: 'block', md: 'none' }}
+        gridColumn="1"
+        gridRow="1 / -1"
+        pointerEvents="none"
+        zIndex="1"
+      />
+      <Box
+        alignSelf="stretch"
+        aspectRatio={{ base: '16 / 9', md: '16 / 9', lg: '16 / 9' }}
         gridColumn={{ base: '1', md: '1', lg: 'auto' }}
-        gridRow={{ base: '1 / -1', md: '1 / 3', lg: 'auto' }}
+        gridRow={{ base: '2 / 4', md: '1 / 3', lg: 'auto' }}
         h={{ base: '100%', md: '100%', lg: 'auto' }}
         minH={{ lg: '90px' }}
         overflow="hidden"
@@ -127,12 +138,14 @@ export function ShowingCard({
         dateTime={showing.startsAt}
         display="grid"
         gap="0"
-        gridColumn={{ base: '2', md: '2', lg: '3' }}
+        gridColumn={{ base: '1', md: '2', lg: '3' }}
         gridRow={{ base: '1', md: '1', lg: 'auto' }}
-        pb={{ base: 2, md: 3, lg: 2.5 }}
+        justifyItems={{ base: 'center', md: 'start' }}
+        pb={{ base: 3, md: 3, lg: 2.5 }}
         pl={{ base: 0, md: 8, lg: 0 }}
         pr={{ base: 0, md: 8, lg: 6 }}
         pt={{ base: 4, md: 8, lg: 2.5 }}
+        textAlign={{ base: 'center', md: 'left' }}
       >
         <Text as="strong" fontSize={{ base: 'xl', md: '2xl' }} lineHeight="1">
           {formatTime(showing.startsAt)}
@@ -144,10 +157,10 @@ export function ShowingCard({
 
       <Box
         alignSelf="center"
-        gridColumn={{ base: '3', md: '2', lg: '4' }}
+        gridColumn={{ base: '2 / -1', md: '2', lg: '4' }}
         gridRow={{ base: '1', md: '1', lg: 'auto' }}
         minW="0"
-        pb={{ base: 2, md: 3, lg: 2.5 }}
+        pb={{ base: 3, md: 3, lg: 2.5 }}
         pl={{ base: 0, md: '132px', lg: 0 }}
         pr={{ base: 4, md: 8, lg: 0 }}
         pt={{ base: 4, md: 8, lg: 2.5 }}
@@ -179,7 +192,7 @@ export function ShowingCard({
         gap={{ base: 4, md: 6, lg: 7 }}
         gridColumn={{ base: '2 / -1', md: '2', lg: '5' }}
         gridRow={{ base: '2', md: '2', lg: 'auto' }}
-        pb={{ base: 0, md: 8, lg: 2.5 }}
+        pb={{ base: 2, md: 8, lg: 2.5 }}
         pt={{ base: 2, md: 3, lg: 2.5 }}
         pl={{ base: 0, md: 8, lg: 0 }}
         pr={{ base: 4, md: 8, lg: 0 }}
