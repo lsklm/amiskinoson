@@ -11,13 +11,16 @@ import {
   metadataFilterStyles,
   normalizeAgeRatingFilter,
   normalizeLanguageFilter,
+  officialCinemaDetails,
   showingKey,
 } from '../utils/cinema'
 
 export function MovieGroupCard({
   group,
+  dateKey,
   description,
   descriptionSource,
+  cinemaLinksEnabled = false,
   isDescriptionLoading = false,
   isExpanded,
   onAgeRating,
@@ -32,6 +35,38 @@ export function MovieGroupCard({
   const movie = group.movie
   const usesDescriptionLayout = Boolean(description || isDescriptionLoading)
   const showOriginalTitle = movie.originalTitle && !isSameMovieTitle(movie.title, movie.originalTitle)
+
+  function renderCinemaName(showing) {
+    const cinemaUrl = officialCinemaDetails[showing.cinema]?.scheduleUrl(dateKey)
+
+    if (cinemaLinksEnabled && cinemaUrl) {
+      return (
+        <Link
+          aria-label={`Ava kino ametlik kava: ${showing.cinema}`}
+          href={cinemaUrl}
+          target="_blank"
+          {...metadataFilterStyles}
+        >
+          {showing.cinema}{' '}
+          <Box as="span" aria-hidden="true">
+            ↗
+          </Box>
+        </Link>
+      )
+    }
+
+    return (
+      <Box
+        aria-label={`Filtreeri kino järgi: ${showing.cinema}`}
+        as="button"
+        onClick={() => onCinema(showing.cinema)}
+        type="button"
+        {...metadataFilterStyles}
+      >
+        {showing.cinema}
+      </Box>
+    )
+  }
 
   return (
     <Box
@@ -401,15 +436,7 @@ export function MovieGroupCard({
                 </Box>
                 <Box minW="0">
                   <Text fontSize="sm">
-                    <Box
-                      aria-label={`Filtreeri kino järgi: ${showing.cinema}`}
-                      as="button"
-                      onClick={() => onCinema(showing.cinema)}
-                      type="button"
-                      {...metadataFilterStyles}
-                    >
-                      {showing.cinema}
-                    </Box>
+                    {renderCinemaName(showing)}
                   </Text>
                   {showing.hall && (
                     <Text color="gray.600" fontSize="sm">

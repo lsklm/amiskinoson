@@ -1099,6 +1099,8 @@ function App() {
 
                   return (
                     <MovieGroupCard
+                      cinemaLinksEnabled={groupedMovies.length === 1 && cinema !== 'all'}
+                      dateKey={data?.dateKey}
                       description={movieDescription?.description}
                       descriptionSource={movieDescription?.source}
                       group={group}
@@ -1135,7 +1137,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.4.2 ©{' '}
+                A mis kinos on? v1.4.3 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"

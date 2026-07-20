@@ -8,13 +8,16 @@ The app collects current schedules from:
 - Artis
 - Cinamon Kosmos
 - Elektriteater
+- Haapsalu Kultuurikeskus
 - Hiiumaa Kino
+- Kino Kannel
 - Kino Koit
 - Kino Sõprus
 - Rakvere Teatrikino
+- Thule Kino
 - Viimsi Kino
 
-It normalizes showings into one list with title, time, city, cinema, hall, language, subtitles, age rating, seats, poster, trailer, ticket link, and optional IMDb rating. Missing language is treated as English/foreign, and age ratings are normalized so variants like `MS12` and `MS-12` behave as one value.
+It normalizes showings into one list with title, time, city, cinema, hall, language, subtitles, age rating, poster, trailer, ticket link, and optional IMDb rating. Missing language is treated as English/foreign, and age ratings are normalized so variants like `MS12` and `MS-12` behave as one value.
 
 ## Stack
 
@@ -154,12 +157,21 @@ GET /api/showings?date=tomorrow
 GET /api/showings?date=today&refresh=1
 ```
 
+Scrape progress:
+
+```http
+GET /api/scrape-progress?date=today
+GET /api/scrape-progress?date=tomorrow
+```
+
 Response includes:
 
 - `date`
 - `dateKey`
 - `cache`
 - `cacheUpdatedAt`
+- `refreshing`
+- `scrapeProgress`
 - `metadata.imdbRatings`
 - `sources`
 - `count`
@@ -172,6 +184,8 @@ Schedule cache:
 - File: `backend/.cache/schedule-cache.json`
 - TTL: 1 hour
 - Survives backend restarts
+- Stale cache is returned immediately while a background refresh updates the cache
+- Individual source results are cached and stale source data is reused when a scraper temporarily fails
 
 IMDb metadata cache:
 
@@ -185,7 +199,7 @@ Both cache files are ignored by git.
 
 Current filters:
 
-- City, default `Tallinn`
+- City, defaults to the nearest known cinema city on the plain `/` URL when browser location is allowed; otherwise falls back to `Tallinn`
 - Date: today/tomorrow
 - Search
 - Cinema
@@ -205,6 +219,8 @@ Filter state is synced to the URL. View, city, cinema, and date use path slugs:
 Other filters use Estonian query params such as `otsi`, `keel`, `vanus`, and `hinne`. Legacy `linn`, `cinema`, `date`, and view query links still work as fallbacks.
 
 City, cinema, and SEO route definitions live in `backend/shared/seoRoutes.ts` and are imported by both the backend and frontend.
+
+Location-based city selection only runs on the default URL. Shared, searched, filtered, city-specific, and cinema-specific URLs keep the city encoded in the URL.
 
 ## Views
 
