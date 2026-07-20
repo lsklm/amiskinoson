@@ -19,12 +19,24 @@ export function cityForCinema(cinema) {
     return "Tõrva";
   }
 
+  if (cinema === "Kino Kannel") {
+    return "Võru";
+  }
+
   if (cinema === "Hiiumaa Kino") {
     return "Kärdla";
   }
 
   if (cinema === "Rakvere Teatrikino") {
     return "Rakvere";
+  }
+
+  if (cinema === "Haapsalu Kultuurikeskus") {
+    return "Haapsalu";
+  }
+
+  if (cinema === "Thule Kino") {
+    return "Kuressaare";
   }
 
   const cinemaCityMap = [

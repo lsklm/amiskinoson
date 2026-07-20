@@ -327,9 +327,21 @@ export const officialCinemaDetails: Record<string, { officialName: string; sched
     officialName: 'Hiiumaa Kino',
     scheduleUrl: () => 'https://hiiumaakino.ee',
   },
+  'Haapsalu Kultuurikeskus': {
+    officialName: 'Haapsalu Kultuurikeskus',
+    scheduleUrl: () => 'https://www.kultuurimaja.ee/kategooria/kino/',
+  },
   'Kino Koit': {
     officialName: 'Kino Koit',
     scheduleUrl: () => 'https://kinokoit.ee',
+  },
+  'Kino Kannel': {
+    officialName: 'Kino Kannel',
+    scheduleUrl: () => 'https://kinokannel.ee/kinokava-kuupaev',
+  },
+  'Thule Kino': {
+    officialName: 'Thule Kino',
+    scheduleUrl: () => 'https://thulekoda.ee/kino',
   },
   'Rakvere Teatrikino': {
     officialName: 'Rakvere Teatrikino',
@@ -350,9 +362,12 @@ const sourceCinemaNames: Record<string, string> = {
   cinamon: 'Cinamon Kosmos',
   elektriteater: 'Elektriteater',
   hiiumaa: 'Hiiumaa Kino',
+  kannel: 'Kino Kannel',
   koit: 'Kino Koit',
+  kultuurimaja: 'Haapsalu Kultuurikeskus',
   rakvere: 'Rakvere Teatrikino',
   soprus: 'Kino Sõprus',
+  thule: 'Thule Kino',
   viimsi: 'Viimsi Kino',
 }
 

@@ -18,7 +18,7 @@ import {
   Portal,
   Text,
 } from '@chakra-ui/react'
-import { getMovieDescription, getShowings } from './api/cinemaApi'
+import { getMovieDescription, getScrapeProgress, getShowings } from './api/cinemaApi'
 import { FilterControls } from './components/FilterControls'
 import { ImageLightbox } from './components/ImageLightbox'
 import { MovieGroupCard } from './components/MovieGroupCard'
@@ -105,6 +105,70 @@ function sourceStatusColor(status) {
   return 'green'
 }
 
+function scrapeSourceLabel(sourceName) {
+  if (sourceName === 'apollo') {
+    return 'Apollo kinod'
+  }
+
+  return officialCinemaDetailsForSource(sourceName).officialName
+}
+
+function ScrapeProgressBar({ progress }) {
+  if (!progress?.active || !progress.total) {
+    return null
+  }
+
+  const percent = Math.max(4, Math.min(100, Math.round((progress.completed / progress.total) * 100)))
+  const currentSources = progress.currentSources ?? []
+  const primarySource = currentSources[0]
+    ? scrapeSourceLabel(currentSources[0])
+    : progress.completed >= progress.total
+      ? 'filmiandmeid'
+      : 'kinosid'
+  const extraCount = Math.max(0, currentSources.length - 1)
+
+  return (
+    <Box
+      bg="rgba(245, 251, 248, 0.96)"
+      borderBottomColor="gray.200"
+      borderBottomWidth="1px"
+      left="0"
+      position="fixed"
+      right="0"
+      top="0"
+      zIndex="2000"
+    >
+      <Box bg="#d7eee7" h="3px" overflow="hidden">
+        <Box
+          bg="#0d9488"
+          h="100%"
+          transition="width 180ms ease"
+          w={`${percent}%`}
+        />
+      </Box>
+      <Box
+        alignItems="center"
+        color="#064e3b"
+        display="flex"
+        fontSize="xs"
+        fontWeight="700"
+        gap="2"
+        justifyContent="center"
+        minH="26px"
+        px="3"
+      >
+        <Box as="span">Uuendan kinokava</Box>
+        <Box as="span" color="gray.600">
+          {progress.completed}/{progress.total}
+        </Box>
+        <Box as="span" color="gray.700">
+          {primarySource}{extraCount ? ` +${extraCount}` : ''}
+        </Box>
+      </Box>
+    </Box>
+  )
+}
+
 function App() {
   const [selectedDate, setSelectedDate] = useState(() => getUrlFilters().date)
   const [search, setSearch] = useState(() => getUrlFilters().search)
@@ -121,6 +185,7 @@ function App() {
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false)
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [data, setData] = useState(null)
+  const [scrapeProgress, setScrapeProgress] = useState(undefined)
   const [loadError, setLoadError] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isFetching, setIsFetching] = useState(false)
@@ -141,10 +206,22 @@ function App() {
     }
 
     try {
-      const freshData = await getShowings({ date })
+      const freshData = await getShowings({ date, refresh: options.refresh })
 
       if (requestIdRef.current === requestId) {
         setData(freshData)
+        setScrapeProgress(freshData.scrapeProgress ?? null)
+
+        if (options.backgroundAfterHit && freshData.cache === 'hit' && !freshData.refreshing) {
+          getShowings({ date, refresh: true })
+            .then((refreshData) => {
+              if (requestIdRef.current === requestId) {
+                setData(refreshData)
+                setScrapeProgress(refreshData.scrapeProgress ?? null)
+              }
+            })
+            .catch(() => {})
+        }
       }
     } catch (error) {
       if (requestIdRef.current === requestId) {
@@ -160,9 +237,54 @@ function App() {
 
   useEffect(() => {
     queueMicrotask(() => {
-      loadShowings(selectedDate, { replaceImmediately: true })
+      loadShowings(selectedDate, { backgroundAfterHit: true, replaceImmediately: true })
     })
   }, [loadShowings, selectedDate])
+
+  useEffect(() => {
+    if (!data?.refreshing) {
+      return undefined
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      loadShowings(selectedDate)
+    }, 1500)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [data?.cacheUpdatedAt, data?.refreshing, loadShowings, selectedDate])
+
+  useEffect(() => {
+    if (!isFetching && !data?.refreshing) {
+      setScrapeProgress(null)
+      return undefined
+    }
+
+    let isCancelled = false
+
+    async function loadProgress() {
+      try {
+        const progressData = await getScrapeProgress({ date: selectedDate })
+
+        if (!isCancelled) {
+          setScrapeProgress(progressData.scrapeProgress ?? null)
+        }
+      } catch {
+        if (!isCancelled) {
+          setScrapeProgress(null)
+        }
+      }
+    }
+
+    loadProgress()
+    const intervalId = window.setInterval(loadProgress, 1000)
+
+    return () => {
+      isCancelled = true
+      window.clearInterval(intervalId)
+    }
+  }, [data?.refreshing, isFetching, selectedDate])
 
   useEffect(() => {
     searchInputRef.current?.focus({ preventScroll: true })
@@ -618,6 +740,7 @@ function App() {
 
   return (
     <Box as="main" bg="#f5fbf8" color="gray.900" minH="100vh" py={{ base: 5, md: 8 }}>
+      <ScrapeProgressBar progress={scrapeProgress === undefined ? data?.scrapeProgress : scrapeProgress} />
       <Box maxW="1180px" mx="auto" px={{ base: 2.5, md: 4 }}>
         <Box
           alignItems="center"
@@ -868,7 +991,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.3 ©{' '}
+                A mis kinos on? v1.4 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"

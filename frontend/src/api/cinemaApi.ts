@@ -12,6 +12,16 @@ export async function getShowings({ date = 'today', refresh = false } = {}) {
   return response.data
 }
 
+export async function getScrapeProgress({ date = 'today' } = {}) {
+  const response = await axios.get('/api/scrape-progress', {
+    params: {
+      date,
+    },
+  })
+
+  return response.data
+}
+
 interface MovieDescriptionParams {
   title?: string | null
   originalTitle?: string | null

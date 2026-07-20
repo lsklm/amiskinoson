@@ -9,6 +9,7 @@ interface CacheEntry<T = unknown> {
 
 interface CacheOptions {
   refresh?: boolean;
+  staleWhileRevalidate?: boolean;
   staleOnError?: boolean;
   shouldUseLoadedValue?: (loaded: unknown, cached: unknown | null) => boolean;
 }
@@ -18,6 +19,7 @@ const cacheDirectory = path.join(process.cwd(), ".cache");
 const cacheFilePath = path.join(cacheDirectory, "schedule-cache.json");
 let cacheLoadPromise = null;
 let cacheSavePromise = Promise.resolve();
+const refreshPromises = new Map<string, Promise<void>>();
 
 async function loadCache() {
   if (!cacheLoadPromise) {
@@ -62,31 +64,67 @@ export async function getCached<T>(
   ttlMs: number,
   load: () => Promise<T>,
   options: CacheOptions = {},
-): Promise<{ value: T; cache: "hit" | "miss" | "refresh"; updatedAt: number | null }> {
+): Promise<{ value: T; cache: "hit" | "miss" | "refresh" | "stale"; updatedAt: number | null; refreshing: boolean }> {
   await loadCache();
 
   const now = Date.now();
   const cached = cache.get(key);
 
   if (!options.refresh && cached && cached.expiresAt > now) {
-    return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null };
+    return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null, refreshing: false };
   }
 
+  if (options.staleWhileRevalidate && cached) {
+    if (!refreshPromises.has(key)) {
+      const refreshPromise = refreshCache(key, ttlMs, load, options, cached)
+        .then(() => {})
+        .catch((error) => {
+          console.warn(`Background cache refresh failed for ${key}: ${error.message}`);
+        })
+        .finally(() => {
+          refreshPromises.delete(key);
+        });
+
+      refreshPromises.set(key, refreshPromise);
+    }
+
+    return {
+      value: cached.value as T,
+      cache: "stale",
+      updatedAt: cached.updatedAt ?? null,
+      refreshing: true,
+    };
+  }
+
+  const { value, updatedAt } = await refreshCache(key, ttlMs, load, options, cached);
+
+  return { value, cache: options.refresh ? "refresh" : "miss", updatedAt, refreshing: false };
+}
+
+async function refreshCache<T>(
+  key: string,
+  ttlMs: number,
+  load: () => Promise<T>,
+  options: CacheOptions,
+  cached: CacheEntry | undefined,
+) {
   let value: T;
 
   try {
     value = await load();
   } catch (error) {
     if (options.staleOnError && cached) {
-      return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null };
+      return { value: cached.value as T, updatedAt: cached.updatedAt ?? null };
     }
 
     throw error;
   }
 
   if (cached && options.shouldUseLoadedValue && !options.shouldUseLoadedValue(value, cached.value)) {
-    return { value: cached.value as T, cache: "hit", updatedAt: cached.updatedAt ?? null };
+    return { value: cached.value as T, updatedAt: cached.updatedAt ?? null };
   }
+
+  const now = Date.now();
 
   cache.set(key, {
     value,
@@ -95,7 +133,7 @@ export async function getCached<T>(
   });
   await saveCache();
 
-  return { value, cache: options.refresh ? "refresh" : "miss", updatedAt: now };
+  return { value, updatedAt: now };
 }
 
 export async function getCacheEntries() {

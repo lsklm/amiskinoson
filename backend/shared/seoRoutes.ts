@@ -9,10 +9,12 @@ export const defaultDescription =
   "A mis kinos on? koondab Eesti kinode tänased ja homsed seansid ühte mugavasse otsitavasse vaatesse.";
 
 export const knownCinemaLocations = [
+  { city: "Haapsalu", cinema: "Haapsalu Kultuurikeskus" },
   { city: "Kärdla", cinema: "Hiiumaa Kino" },
   { city: "Jõhvi", cinema: "Apollo Kino Jõhvi" },
   { city: "Keila", cinema: "Apollo Kino Keila" },
   { city: "Kuressaare", cinema: "Apollo Kino Saaremaa" },
+  { city: "Kuressaare", cinema: "Thule Kino" },
   { city: "Narva", cinema: "Apollo Kino Astri" },
   { city: "Pärnu", cinema: "Apollo Kino Pärnu" },
   { city: "Rakvere", cinema: "Rakvere Teatrikino" },
@@ -31,10 +33,12 @@ export const knownCinemaLocations = [
   { city: "Tõrva", cinema: "Kino Koit" },
   { city: "Viimsi", cinema: "Viimsi Kino" },
   { city: "Viljandi", cinema: "Apollo Kino Viljandi" },
+  { city: "Võru", cinema: "Kino Kannel" },
 ];
 
 export const citySlugs = new Map([
   ["koik", "all"],
+  ["haapsalu", "Haapsalu"],
   ["johvi", "Jõhvi"],
   ["kardla", "Kärdla"],
   ["keila", "Keila"],
@@ -47,6 +51,7 @@ export const citySlugs = new Map([
   ["torva", "Tõrva"],
   ["viimsi", "Viimsi"],
   ["viljandi", "Viljandi"],
+  ["voru", "Võru"],
 ]);
 
 export const viewSlugs = new Map<string, ViewMode>([
