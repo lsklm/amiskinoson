@@ -395,6 +395,28 @@ function pathSegments() {
     .filter(Boolean)
 }
 
+export function isDefaultUrl() {
+  const params = new URLSearchParams(window.location.search)
+  const segments = pathSegments()
+
+  return (
+    segments.length === 0 &&
+    !params.get('date') &&
+    !params.get('vaade') &&
+    !params.get('view') &&
+    !params.get('otsi') &&
+    !params.get('q') &&
+    !params.get('film') &&
+    !params.get('linn') &&
+    !params.get('cinema') &&
+    !params.get('keel') &&
+    !params.get('language') &&
+    !params.get('vanus') &&
+    !params.get('rating') &&
+    !params.get('hinne')
+  )
+}
+
 export function normalizeLanguageFilter(value: string) {
   return value === 'all' ? value : value.toLocaleLowerCase('et-EE')
 }

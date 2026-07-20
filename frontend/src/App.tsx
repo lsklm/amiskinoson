@@ -31,6 +31,7 @@ import {
   formatCacheTime,
   formatShowingCount,
   getUrlFilters,
+  isDefaultUrl,
   knownCinemaLocations,
   movieKey,
   normalizeAgeRatingFilter,
@@ -59,9 +60,56 @@ const apolloCinemaNames = knownCinemaLocations
   .map((location) => location.cinema)
   .filter((cinema) => cinema.startsWith('Apollo Kino '))
 const descriptionLookupVersion = 2
+const locationCitySessionKey = 'amiskinoson:location-city-attempted:v1'
+const cityCoordinates = [
+  { city: 'Haapsalu', latitude: 58.9431, longitude: 23.5414 },
+  { city: 'Jõhvi', latitude: 59.3592, longitude: 27.4211 },
+  { city: 'Kärdla', latitude: 58.9978, longitude: 22.7492 },
+  { city: 'Keila', latitude: 59.3036, longitude: 24.4131 },
+  { city: 'Kuressaare', latitude: 58.2533, longitude: 22.4861 },
+  { city: 'Narva', latitude: 59.3797, longitude: 28.1791 },
+  { city: 'Pärnu', latitude: 58.3859, longitude: 24.4971 },
+  { city: 'Rakvere', latitude: 59.3464, longitude: 26.3558 },
+  { city: 'Tallinn', latitude: 59.437, longitude: 24.7536 },
+  { city: 'Tartu', latitude: 58.378, longitude: 26.729 },
+  { city: 'Tõrva', latitude: 58.0028, longitude: 25.935 },
+  { city: 'Viimsi', latitude: 59.505, longitude: 24.8481 },
+  { city: 'Viljandi', latitude: 58.3639, longitude: 25.59 },
+  { city: 'Võru', latitude: 57.8422, longitude: 27.0194 },
+]
 
 function sourceCountKey(sourceName, cinemaName = null) {
   return cinemaName ? `${sourceName}:${cinemaName}` : sourceName
+}
+
+function distanceInKm(left, right) {
+  const earthRadiusKm = 6371
+  const toRadians = (degrees) => (degrees * Math.PI) / 180
+  const latitudeDelta = toRadians(right.latitude - left.latitude)
+  const longitudeDelta = toRadians(right.longitude - left.longitude)
+  const leftLatitude = toRadians(left.latitude)
+  const rightLatitude = toRadians(right.latitude)
+  const a =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(leftLatitude) * Math.cos(rightLatitude) * Math.sin(longitudeDelta / 2) ** 2
+
+  return 2 * earthRadiusKm * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+function nearestKnownCity(position, availableCities) {
+  const availableCitySet = new Set(availableCities)
+  const userLocation = {
+    latitude: position.coords.latitude,
+    longitude: position.coords.longitude,
+  }
+
+  return cityCoordinates
+    .filter(({ city }) => availableCitySet.has(city))
+    .map((candidate) => ({
+      city: candidate.city,
+      distance: distanceInKm(userLocation, candidate),
+    }))
+    .sort((left, right) => left.distance - right.distance)[0]?.city
 }
 
 function InfoIcon() {
@@ -193,6 +241,7 @@ function App() {
   const [loadingDescriptionKey, setLoadingDescriptionKey] = useState(null)
   const searchInputRef = useRef(null)
   const didSyncInitialUrlRef = useRef(false)
+  const shouldUseLocationCityRef = useRef(isDefaultUrl())
   const requestIdRef = useRef(0)
 
   const loadShowings = useCallback(async (date, options = {}) => {
@@ -415,6 +464,52 @@ function App() {
     () => sortedUnique(showingsWithFallbackAgeRatings.map((showing) => showing.ageRating)),
     [showingsWithFallbackAgeRatings],
   )
+
+  useEffect(() => {
+    if (
+      !shouldUseLocationCityRef.current ||
+      !navigator.geolocation ||
+      sessionStorage.getItem(locationCitySessionKey) ||
+      isLoading ||
+      city !== defaultCity ||
+      cinema !== 'all' ||
+      search.trim() ||
+      exactMovieKey ||
+      selectedDate !== 'today' ||
+      viewMode !== 'showings' ||
+      cities.length === 0
+    ) {
+      return undefined
+    }
+
+    sessionStorage.setItem(locationCitySessionKey, '1')
+    let isCancelled = false
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (isCancelled) {
+          return
+        }
+
+        const nearestCity = nearestKnownCity(position, cities)
+
+        if (nearestCity && nearestCity !== city) {
+          setCity(nearestCity)
+          setCinema('all')
+        }
+      },
+      () => {},
+      {
+        enableHighAccuracy: false,
+        maximumAge: 30 * 60 * 1000,
+        timeout: 5000,
+      },
+    )
+
+    return () => {
+      isCancelled = true
+    }
+  }, [cinema, cities, city, exactMovieKey, isLoading, search, selectedDate, viewMode])
 
   useEffect(() => {
     if (cinema !== 'all' && cinemas.length > 0 && !cinemas.includes(cinema)) {
@@ -991,7 +1086,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.4 ©{' '}
+                A mis kinos on? v1.4.1 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"
