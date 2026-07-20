@@ -68,4 +68,4 @@ When SEO routing, metadata, sitemap, robots, or crawl fallback behavior changes,
 
 - Do not revert user changes.
 - If asked to amend the last release commit, stage only relevant files, run `git commit --amend --no-edit`, and force-update the current version tag.
-- The latest release tag in this repo is currently `v1.4.1`.
+- The latest release tag in this repo is currently `v1.4.2`.

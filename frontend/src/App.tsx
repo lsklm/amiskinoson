@@ -96,7 +96,7 @@ function distanceInKm(left, right) {
   return 2 * earthRadiusKm * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-function nearestKnownCity(position, availableCities) {
+function nearestKnownCity(position, availableCities = cityCoordinates.map(({ city }) => city)) {
   const availableCitySet = new Set(availableCities)
   const userLocation = {
     latitude: position.coords.latitude,
@@ -110,6 +110,19 @@ function nearestKnownCity(position, availableCities) {
       distance: distanceInKm(userLocation, candidate),
     }))
     .sort((left, right) => left.distance - right.distance)[0]?.city
+}
+
+function setLocationDebug(value) {
+  const previous = window.__amiskinosonLocationDebug
+  const history = [...(previous?.history ?? []), previous]
+    .filter(Boolean)
+    .slice(-5)
+
+  window.__amiskinosonLocationDebug = {
+    at: new Date().toISOString(),
+    history,
+    ...value,
+  }
 }
 
 function InfoIcon() {
@@ -242,6 +255,7 @@ function App() {
   const searchInputRef = useRef(null)
   const didSyncInitialUrlRef = useRef(false)
   const shouldUseLocationCityRef = useRef(isDefaultUrl())
+  const locationRequestPendingRef = useRef(false)
   const requestIdRef = useRef(0)
 
   const loadShowings = useCallback(async (date, options = {}) => {
@@ -338,6 +352,87 @@ function App() {
   useEffect(() => {
     searchInputRef.current?.focus({ preventScroll: true })
   }, [])
+
+  useEffect(() => {
+    const skipReasons = [
+      !shouldUseLocationCityRef.current ? 'not-default-url' : null,
+      !navigator.geolocation ? 'geolocation-unavailable' : null,
+      sessionStorage.getItem(locationCitySessionKey) ? 'already-attempted-this-session' : null,
+      locationRequestPendingRef.current ? 'request-pending' : null,
+      city !== defaultCity ? 'city-already-selected' : null,
+      cinema !== 'all' ? 'cinema-selected' : null,
+      search.trim() ? 'search-active' : null,
+      exactMovieKey ? 'exact-movie-active' : null,
+      selectedDate !== 'today' ? 'not-today' : null,
+      viewMode !== 'showings' ? 'not-showings-view' : null,
+    ].filter(Boolean)
+
+    if (skipReasons.length > 0) {
+      if (
+        !(
+          skipReasons.length === 1 &&
+          ['already-attempted-this-session', 'request-pending'].includes(skipReasons[0]) &&
+          window.__amiskinosonLocationDebug?.status !== 'skipped'
+        )
+      ) {
+        setLocationDebug({
+          status: 'skipped',
+          reasons: skipReasons,
+          city,
+          path: window.location.pathname,
+          search: window.location.search,
+        })
+      }
+      return undefined
+    }
+
+    locationRequestPendingRef.current = true
+    setLocationDebug({
+      status: 'requesting',
+      city,
+      path: window.location.pathname,
+      search: window.location.search,
+    })
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const nearestCity = nearestKnownCity(position)
+
+        locationRequestPendingRef.current = false
+        sessionStorage.setItem(locationCitySessionKey, '1')
+        setLocationDebug({
+          status: 'resolved',
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          nearestCity,
+          previousCity: city,
+        })
+
+        if (nearestCity && nearestCity !== city) {
+          setCity(nearestCity)
+          setCinema('all')
+        }
+      },
+      (error) => {
+        locationRequestPendingRef.current = false
+        sessionStorage.setItem(locationCitySessionKey, '1')
+        setLocationDebug({
+          status: 'error',
+          code: error.code,
+          message: error.message,
+          city,
+          path: window.location.pathname,
+          search: window.location.search,
+        })
+      },
+      {
+        enableHighAccuracy: false,
+        maximumAge: 0,
+        timeout: 5000,
+      },
+    )
+  }, [cinema, city, exactMovieKey, search, selectedDate, viewMode])
 
   useEffect(() => {
     const nextUrl = buildFilterUrl({
@@ -464,52 +559,6 @@ function App() {
     () => sortedUnique(showingsWithFallbackAgeRatings.map((showing) => showing.ageRating)),
     [showingsWithFallbackAgeRatings],
   )
-
-  useEffect(() => {
-    if (
-      !shouldUseLocationCityRef.current ||
-      !navigator.geolocation ||
-      sessionStorage.getItem(locationCitySessionKey) ||
-      isLoading ||
-      city !== defaultCity ||
-      cinema !== 'all' ||
-      search.trim() ||
-      exactMovieKey ||
-      selectedDate !== 'today' ||
-      viewMode !== 'showings' ||
-      cities.length === 0
-    ) {
-      return undefined
-    }
-
-    sessionStorage.setItem(locationCitySessionKey, '1')
-    let isCancelled = false
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        if (isCancelled) {
-          return
-        }
-
-        const nearestCity = nearestKnownCity(position, cities)
-
-        if (nearestCity && nearestCity !== city) {
-          setCity(nearestCity)
-          setCinema('all')
-        }
-      },
-      () => {},
-      {
-        enableHighAccuracy: false,
-        maximumAge: 30 * 60 * 1000,
-        timeout: 5000,
-      },
-    )
-
-    return () => {
-      isCancelled = true
-    }
-  }, [cinema, cities, city, exactMovieKey, isLoading, search, selectedDate, viewMode])
 
   useEffect(() => {
     if (cinema !== 'all' && cinemas.length > 0 && !cinemas.includes(cinema)) {
@@ -1086,7 +1135,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.4.1 ©{' '}
+                A mis kinos on? v1.4.2 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"
