@@ -64,7 +64,7 @@ const apolloCinemaNames = knownCinemaLocations
 const descriptionLookupVersion = 2
 const backgroundRefreshDelayMs = 15000
 const initialDesktopVisibleCount = 24
-const initialMobileVisibleCount = 12
+const initialMobileVisibleCount = 8
 const progressPollingDelayMs = 5000
 const visibleCountIncrement = 48
 const locationCitySessionKey = 'amiskinoson:location-city-attempted:v1'
@@ -482,7 +482,9 @@ function App() {
   }, [data?.refreshing, isFetching, selectedDate])
 
   useEffect(() => {
-    searchInputRef.current?.focus({ preventScroll: true })
+    if (window.matchMedia('(min-width: 55em)').matches) {
+      searchInputRef.current?.focus({ preventScroll: true })
+    }
   }, [])
 
   useEffect(() => {
