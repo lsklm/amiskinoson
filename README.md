@@ -181,6 +181,7 @@ Response includes:
 - `scrapeProgress`
 - `metadata.imdbRatings`
 - `sources`
+- `failureLog`
 - `count`
 - `showings`
 
@@ -193,6 +194,12 @@ Schedule cache:
 - Survives backend restarts
 - Stale cache is returned immediately while a background refresh updates the cache
 - Individual source results are cached and stale source data is reused when a scraper temporarily fails
+
+Scrape failure log:
+
+- File: `backend/.cache/scrape-failures.json`
+- Keeps the most recent scraper failures with source, date key, timestamp, refresh flag, and error message
+- Included in `/api/showings` as `failureLog` for diagnostics
 
 IMDb metadata cache:
 

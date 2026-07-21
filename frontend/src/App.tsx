@@ -20,7 +20,7 @@ import {
   SkeletonText,
   Text,
 } from '@chakra-ui/react'
-import { getMovieDescription, getScrapeProgress, getShowings } from './api/cinemaApi'
+import { getMovieDescription, getScrapeFailures, getScrapeProgress, getShowings } from './api/cinemaApi'
 import { FilterControls } from './components/FilterControls'
 import { ImageLightbox } from './components/ImageLightbox'
 import { MovieGroupCard } from './components/MovieGroupCard'
@@ -171,6 +171,10 @@ function sourceStatusColor(status) {
   }
 
   return 'green'
+}
+
+function formatMovieCount(count) {
+  return `${count} ${count === 1 ? 'film' : 'filmi'}`
 }
 
 function scrapeSourceLabel(sourceName) {
@@ -358,6 +362,7 @@ function App() {
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false)
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [data, setData] = useState(null)
+  const [scrapeFailures, setScrapeFailures] = useState([])
   const [scrapeProgress, setScrapeProgress] = useState(undefined)
   const [loadError, setLoadError] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -388,6 +393,7 @@ function App() {
 
       if (requestIdRef.current === requestId) {
         setData(freshData)
+        setScrapeFailures(freshData.failureLog ?? [])
         setScrapeProgress(freshData.scrapeProgress ?? null)
 
         if (options.backgroundAfterHit && freshData.cache === 'hit' && !freshData.refreshing) {
@@ -397,6 +403,7 @@ function App() {
               .then((refreshData) => {
                 if (requestIdRef.current === requestId) {
                   setData(refreshData)
+                  setScrapeFailures(refreshData.failureLog ?? [])
                   setScrapeProgress(refreshData.scrapeProgress ?? null)
                 }
               })
@@ -769,7 +776,6 @@ function App() {
 
     return counts
   }, [filteredShowings])
-
   const sourceDiagnostics = useMemo(() => {
     if (!data?.sources?.length) {
       return []
@@ -807,6 +813,39 @@ function App() {
       }))
     })
   }, [data?.dateKey, data?.sources])
+  const diagnosticsSummary = useMemo(() => {
+    const okCount = sourceDiagnostics.filter((source) => source.status === 'ok').length
+    const staleCount = sourceDiagnostics.filter((source) => source.status === 'stale').length
+    const errorCount = sourceDiagnostics.filter((source) => source.status === 'error').length
+    const rawShowingCount = sourceDiagnostics.reduce((total, source) => total + source.count, 0)
+
+    return {
+      errorCount,
+      okCount,
+      rawShowingCount,
+      staleCount,
+      totalSources: sourceDiagnostics.length,
+    }
+  }, [sourceDiagnostics])
+  const recentScrapeFailures = scrapeFailures
+
+  async function updateDiagnosticsOpen(open) {
+    setIsDiagnosticsOpen(open)
+
+    if (!open) {
+      return
+    }
+
+    try {
+      const result = await getScrapeFailures()
+      const nextFailureLog = result.failureLog ?? []
+
+      setScrapeFailures(nextFailureLog)
+      setData((current) => (current ? { ...current, failureLog: nextFailureLog } : current))
+    } catch {
+      // Keep the existing diagnostics data if the failure log refresh fails.
+    }
+  }
 
   const includedCinemaGroups = useMemo(() => {
     const groups = new Map()
@@ -890,6 +929,31 @@ function App() {
     () => groupedMovies.slice(0, visibleMovieCount),
     [groupedMovies, visibleMovieCount],
   )
+  const filteredSourceMovieCounts = useMemo(() => {
+    const counts = new Map()
+
+    groupedMovies.forEach((group) => {
+      const sourceKeys = new Set()
+
+      group.showings.forEach((showing) => {
+        if (!showing.provider) {
+          return
+        }
+
+        sourceKeys.add(sourceCountKey(showing.provider))
+
+        if (showing.provider === 'apollo' && showing.cinema) {
+          sourceKeys.add(sourceCountKey(showing.provider, showing.cinema))
+        }
+      })
+
+      sourceKeys.forEach((key) => {
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      })
+    })
+
+    return counts
+  }, [groupedMovies])
 
   useEffect(() => {
     const nextInitialVisibleCount = initialVisibleCount()
@@ -1345,7 +1409,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.4.6 ©{' '}
+                A mis kinos on? v1.4.7 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"
@@ -1409,7 +1473,7 @@ function App() {
 
       <DialogRoot
         lazyMount
-        onOpenChange={(details) => setIsDiagnosticsOpen(details.open)}
+        onOpenChange={(details) => updateDiagnosticsOpen(details.open)}
         open={isDiagnosticsOpen}
       >
         <Portal>
@@ -1420,19 +1484,71 @@ function App() {
               borderRadius="16px"
               maxH="min(760px, calc(100vh - 48px))"
               maxW="1040px"
-              overflow="hidden"
+              overflowY="auto"
               p="0"
               w="100%"
             >
               <Box alignItems="center" borderBottomColor="gray.200" borderBottomWidth="1px" display="flex" justifyContent="space-between" px="4" py="3">
                 <DialogTitle fontSize="lg" fontWeight="800">
-                  Allikad
+                  Andmete seis
                 </DialogTitle>
                 <DialogCloseTrigger asChild>
                   <CloseButton aria-label="Sulge allikate info" />
                 </DialogCloseTrigger>
               </Box>
-              <Box bg="#f5fbf8" overflowY="auto" p={{ base: 3, md: 4 }}>
+              <Box bg="#f5fbf8" display="flex" flexDirection="column" gap="3" p={{ base: 3, md: 4 }}>
+                <Grid gap="2" templateColumns={{ base: '1fr 1fr', md: 'repeat(4, minmax(0, 1fr))' }}>
+                  <Box bg="#e9fbf4" borderColor="#99e6c7" borderRadius="md" borderWidth="1px" p="3">
+                    <Text color="#087553" fontSize="xs" fontWeight="800" textTransform="uppercase">
+                      Praegu nähtaval
+                    </Text>
+                    <Text color="#064e3b" fontSize="lg" fontWeight="900" lineHeight="1.2" mt="1">
+                      {viewMode === 'movies' ? formatMovieCount(groupedMovies.length) : formatShowingCount(filteredShowings.length)}
+                    </Text>
+                    {viewMode === 'movies' && (
+                      <Text color="#256f5a" fontSize="xs" mt="0.5">
+                        {formatShowingCount(filteredShowings.length)} valitud filtrites
+                      </Text>
+                    )}
+                  </Box>
+                  <Box bg="#e9fbf4" borderColor="#99e6c7" borderRadius="md" borderWidth="1px" p="3">
+                    <Text color="#087553" fontSize="xs" fontWeight="800" textTransform="uppercase">
+                      Allikad
+                    </Text>
+                    <Text color="#064e3b" fontSize="lg" fontWeight="900" lineHeight="1.2" mt="1">
+                      {diagnosticsSummary.okCount}/{diagnosticsSummary.totalSources} ok
+                    </Text>
+                    {(diagnosticsSummary.staleCount > 0 || diagnosticsSummary.errorCount > 0) && (
+                      <Text color="#256f5a" fontSize="xs" mt="0.5">
+                        {diagnosticsSummary.staleCount > 0 ? `${diagnosticsSummary.staleCount} vana` : ''}
+                        {diagnosticsSummary.staleCount > 0 && diagnosticsSummary.errorCount > 0 ? ', ' : ''}
+                        {diagnosticsSummary.errorCount > 0 ? `${diagnosticsSummary.errorCount} veaga` : ''}
+                      </Text>
+                    )}
+                  </Box>
+                  <Box bg="#e9fbf4" borderColor="#99e6c7" borderRadius="md" borderWidth="1px" p="3">
+                    <Text color="#087553" fontSize="xs" fontWeight="800" textTransform="uppercase">
+                      Vahemälu
+                    </Text>
+                    <Text color="#064e3b" fontSize="lg" fontWeight="900" lineHeight="1.2" mt="1">
+                      {formatCacheTime(data?.cacheUpdatedAt)}
+                    </Text>
+                    <Text color="#256f5a" fontSize="xs" mt="0.5">
+                      {data?.refreshing ? 'värskendamine käib' : data?.cache === 'stale' ? 'kasutusel vana seis' : 'viimane salvestatud seis'}
+                    </Text>
+                  </Box>
+                  <Box bg="#e9fbf4" borderColor="#99e6c7" borderRadius="md" borderWidth="1px" p="3">
+                    <Text color="#087553" fontSize="xs" fontWeight="800" textTransform="uppercase">
+                      Allikatest loetud
+                    </Text>
+                    <Text color="#064e3b" fontSize="lg" fontWeight="900" lineHeight="1.2" mt="1">
+                      {formatShowingCount(diagnosticsSummary.rawShowingCount)}
+                    </Text>
+                    <Text color="#256f5a" fontSize="xs" mt="0.5">
+                      enne aja- ja kasutajafiltreid
+                    </Text>
+                  </Box>
+                </Grid>
                 <Grid
                   gap="2"
                   templateColumns={{
@@ -1444,6 +1560,9 @@ function App() {
                   {sourceDiagnostics.map((source) => {
                     const visibleCount = visibleSourceCounts.get(source.key) ?? 0
                     const filteredCount = filteredSourceCounts.get(source.key) ?? 0
+                    const filteredMovieCount = filteredSourceMovieCounts.get(source.key) ?? 0
+                    const primaryCount = viewMode === 'movies' ? filteredMovieCount : filteredCount
+                    const primaryLabel = viewMode === 'movies' ? formatMovieCount(primaryCount) : formatShowingCount(primaryCount)
 
                     return (
                       <Box
@@ -1478,9 +1597,17 @@ function App() {
                             {sourceStatusLabel(source.status)}
                           </Badge>
                         </Box>
-                        <Text color="gray.600" fontSize="sm" mt="1">
-                          {formatShowingCount(filteredCount)} nähtaval
+                        <Text color="gray.900" fontSize="lg" fontWeight="900" lineHeight="1.2" mt="2">
+                          {primaryLabel}
                         </Text>
+                        <Text color="gray.500" fontSize="xs" mt="0.5">
+                          {viewMode === 'movies' ? 'nähtavat filmi valitud filtrites' : 'nähtavat seanssi valitud filtrites'}
+                        </Text>
+                        {viewMode === 'movies' && filteredCount > 0 && (
+                          <Text color="gray.500" fontSize="xs">
+                            {formatShowingCount(filteredCount)} nende filmide seanssi
+                          </Text>
+                        )}
                         {visibleCount !== filteredCount && (
                           <Text color="gray.500" fontSize="xs">
                             {formatShowingCount(visibleCount)} pärast ajafiltrit
@@ -1488,7 +1615,7 @@ function App() {
                         )}
                         {source.count !== visibleCount && (
                           <Text color="gray.500" fontSize="xs">
-                            {formatShowingCount(source.count)} kokku
+                            {formatShowingCount(source.count)} allikast kokku
                           </Text>
                         )}
                         {source.error && (
@@ -1500,6 +1627,54 @@ function App() {
                     )
                   })}
                 </Grid>
+                {recentScrapeFailures.length > 0 && (
+                  <Box bg="white" borderColor="gray.200" borderRadius="md" borderWidth="1px" overflow="hidden">
+                    <Box
+                      alignItems="center"
+                      borderBottomColor="gray.100"
+                      borderBottomWidth="1px"
+                      display="flex"
+                      justifyContent="space-between"
+                      px="3"
+                      py="2.5"
+                    >
+                      <Text color="gray.900" fontSize="sm" fontWeight="900">
+                        Viimased vead
+                      </Text>
+                      <Badge colorPalette="red" variant="subtle">
+                        {recentScrapeFailures.length}
+                      </Badge>
+                    </Box>
+                    <Box display="flex" flexDirection="column">
+                      {recentScrapeFailures.map((failure, index) => (
+                        <Box
+                          borderTopColor={index === 0 ? 'transparent' : 'gray.100'}
+                          borderTopWidth="1px"
+                          display="grid"
+                          gap={{ base: 1, md: 3 }}
+                          gridTemplateColumns={{ base: '1fr', md: '160px 120px minmax(0, 1fr)' }}
+                          key={`${failure.at}-${failure.name}-${failure.dateKey}-${index}`}
+                          px="3"
+                          py="2.5"
+                        >
+                          <Text color="gray.600" fontSize="xs" fontWeight="700">
+                            {formatCacheTime(failure.at)}
+                          </Text>
+                          <Text color="gray.900" fontSize="xs" fontWeight="900">
+                            {scrapeSourceLabel(failure.name)}
+                          </Text>
+                          <Text color="red.600" fontSize="xs" overflowWrap="anywhere">
+                            {failure.message}
+                          </Text>
+                          <Text color="gray.500" display={{ base: 'block', md: 'none' }} fontSize="xs">
+                            {failure.dateKey}
+                            {failure.refresh ? ' · käsitsi värskendus' : ''}
+                          </Text>
+                        </Box>
+                      ))}
+                    </Box>
+                  </Box>
+                )}
               </Box>
             </DialogContent>
           </DialogPositioner>

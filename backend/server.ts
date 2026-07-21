@@ -19,6 +19,11 @@ import { getViimsiSchedule } from "./scrapers/viimsi.js";
 import { getCached, getCacheEntries } from "./services/cache.js";
 import { enrichShowingsWithMovieMetadata, getMovieDescription } from "./services/movieMetadata.js";
 import {
+  getRecentScrapeFailures,
+  getRecentScrapeFailuresFromDisk,
+  recordScrapeFailure,
+} from "./services/scrapeFailureLog.js";
+import {
   buildSeoMeta,
   cinemaFromPathSegments,
   cityFromPathSegments,
@@ -377,6 +382,12 @@ async function scrapeCachedSource(name, dateKey, load, refresh) {
     };
   } catch (error) {
     console.error(`${name} scraper failed`, error);
+    await recordScrapeFailure({
+      dateKey,
+      error,
+      name,
+      refresh,
+    });
 
     return {
       name,
@@ -529,6 +540,18 @@ app.get("/api/scrape-progress", (req, res) => {
   });
 });
 
+app.get("/api/scrape-failures", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+
+    res.json({
+      failureLog: await getRecentScrapeFailuresFromDisk(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/showings", async (req, res, next) => {
   try {
     res.set("Cache-Control", "no-store");
@@ -563,6 +586,7 @@ app.get("/api/showings", async (req, res, next) => {
         imdbRatings: process.env.OMDB_API_KEY ? "enabled" : "disabled",
       },
       sources,
+      failureLog: await getRecentScrapeFailures(),
       count: showings.length,
       showings,
     });

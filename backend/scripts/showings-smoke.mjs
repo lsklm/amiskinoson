@@ -62,6 +62,20 @@ function assertSourceSummary(payload, path) {
   }
 }
 
+function assertFailureLog(payload, path) {
+  assert(Array.isArray(payload.failureLog), `${path} failureLog should be an array`)
+
+  for (const [index, entry] of payload.failureLog.entries()) {
+    const label = `${path} failureLog[${index}]`
+
+    assertIsoTimestamp(entry.at, `${label}.at`)
+    assertIsoDate(entry.dateKey, `${label}.dateKey`)
+    assert(typeof entry.name === 'string' && entry.name.length > 0, `${label}.name should be a string`)
+    assert(typeof entry.message === 'string' && entry.message.length > 0, `${label}.message should be a string`)
+    assert(typeof entry.refresh === 'boolean', `${label}.refresh should be boolean`)
+  }
+}
+
 function assertShowing(showing, path, index, expectedDateKey) {
   const label = `${path} showing[${index}]`
 
@@ -90,6 +104,7 @@ function assertShowingsPayload(payload, requestedDate, path) {
   assert(payload.cacheUpdatedAt === null || !Number.isNaN(Date.parse(payload.cacheUpdatedAt)), `${path} invalid cacheUpdatedAt`)
   assert(['enabled', 'disabled'].includes(payload.metadata?.imdbRatings), `${path} invalid metadata.imdbRatings`)
   assertSourceSummary(payload, path)
+  assertFailureLog(payload, path)
   assert(Array.isArray(payload.showings), `${path} showings should be an array`)
   assert(payload.count === payload.showings.length, `${path} count should match showings.length`)
 
@@ -105,6 +120,10 @@ function assertShowingsPayload(payload, requestedDate, path) {
 }
 
 async function main() {
+  const scrapeFailures = await getJson('/api/scrape-failures')
+
+  assertFailureLog(scrapeFailures, '/api/scrape-failures')
+
   const payloads = []
 
   for (const requestedDate of ['today', 'tomorrow']) {

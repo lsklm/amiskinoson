@@ -38,6 +38,10 @@ export async function getScrapeProgress({ date = 'today' } = {}) {
   })
 }
 
+export async function getScrapeFailures() {
+  return getJson('/api/scrape-failures', {})
+}
+
 interface MovieDescriptionParams {
   title?: string | null
   originalTitle?: string | null
