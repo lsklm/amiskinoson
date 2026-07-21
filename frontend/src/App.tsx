@@ -16,6 +16,8 @@ import {
   IconButton,
   Link,
   Portal,
+  Skeleton,
+  SkeletonText,
   Text,
 } from '@chakra-ui/react'
 import { getMovieDescription, getScrapeProgress, getShowings } from './api/cinemaApi'
@@ -230,6 +232,101 @@ function ScrapeProgressBar({ progress }) {
           {primarySource}{extraCount ? ` +${extraCount}` : ''}
         </Box>
       </Box>
+    </Box>
+  )
+}
+
+function LoadingCardSkeleton() {
+  return (
+    <Grid
+      alignItems="center"
+      bg="white"
+      borderColor="gray.300"
+      borderRadius="lg"
+      borderWidth="1px"
+      columnGap={{ base: 4, lg: 3 }}
+      overflow="hidden"
+      templateColumns={{
+        base: '118px minmax(0, 1fr) minmax(0, 1fr)',
+        md: 'minmax(300px, 36vw) minmax(0, 1fr) auto',
+        lg: '180px 8px 72px minmax(220px, 1fr) 340px 210px 14px',
+      }}
+      templateRows={{ base: 'auto auto auto', md: 'auto auto', lg: 'auto' }}
+    >
+      <Skeleton
+        alignSelf="stretch"
+        aspectRatio="16 / 9"
+        gridColumn={{ base: '1', md: '1', lg: 'auto' }}
+        gridRow={{ base: '2 / 4', md: '1 / 3', lg: 'auto' }}
+        h={{ base: '100%', md: '100%', lg: 'auto' }}
+        minH={{ lg: '90px' }}
+        w="100%"
+      />
+      <Box
+        gridColumn={{ base: '1', md: '2', lg: '3' }}
+        gridRow={{ base: '1', md: '1', lg: 'auto' }}
+        pb={{ base: 3, md: 3, lg: 2.5 }}
+        pl={{ base: 0, md: 8, lg: 0 }}
+        pr={{ base: 0, md: 8, lg: 6 }}
+        pt={{ base: 4, md: 8, lg: 2.5 }}
+      >
+        <Skeleton h="26px" mx={{ base: 'auto', md: 0 }} w="58px" />
+        <Skeleton h="15px" mt="1" mx={{ base: 'auto', md: 0 }} w="64px" />
+      </Box>
+      <Box
+        gridColumn={{ base: '2 / -1', md: '2', lg: '4' }}
+        gridRow={{ base: '1', md: '1', lg: 'auto' }}
+        minW="0"
+        pb={{ base: 3, md: 3, lg: 2.5 }}
+        pl={{ base: 0, md: '132px', lg: 0 }}
+        pr={{ base: 4, md: 8, lg: 0 }}
+        pt={{ base: 4, md: 8, lg: 2.5 }}
+      >
+        <Skeleton h="22px" w="80%" />
+        <Skeleton h="16px" mt="2" w="48%" />
+      </Box>
+      <Grid
+        gap={{ base: 4, md: 6, lg: 7 }}
+        gridColumn={{ base: '2 / -1', md: '2', lg: '5' }}
+        gridRow={{ base: '2', md: '2', lg: 'auto' }}
+        pb={{ base: 2, md: 8, lg: 2.5 }}
+        pl={{ base: 0, md: 8, lg: 0 }}
+        pr={{ base: 4, md: 8, lg: 0 }}
+        pt={{ base: 2, md: 3, lg: 2.5 }}
+        templateColumns={{ base: '1fr 1fr', md: 'minmax(170px, 1.2fr) minmax(0, 1fr)' }}
+      >
+        <SkeletonText noOfLines={2} gap="2" />
+        <SkeletonText noOfLines={2} gap="2" />
+      </Grid>
+      <Box
+        display={{ base: 'grid', md: 'grid', lg: 'flex' }}
+        gap={{ base: 5, md: 4, lg: 5 }}
+        gridColumn={{ base: '2 / -1', md: '3', lg: '6' }}
+        gridRow={{ base: '3', md: '1 / 3', lg: 'auto' }}
+        justifyContent={{ base: 'stretch', lg: 'flex-end' }}
+        pb={{ base: 4, md: 8, lg: 2.5 }}
+        pl={{ base: 0, md: 8, lg: 0 }}
+        pr={{ base: 4, md: 8, lg: 0 }}
+        pt={{ base: 4, md: 8, lg: 2.5 }}
+        templateColumns={{ base: '1fr 1fr', md: 'auto', lg: 'none' }}
+      >
+        <Skeleton borderRadius="full" h="24px" w="44px" />
+        <Skeleton borderRadius="12px" h="38px" justifySelf="end" w="92px" />
+      </Box>
+    </Grid>
+  )
+}
+
+function LoadingScheduleSkeleton() {
+  return (
+    <Box aria-label="Seansse laaditakse" as="section" display="flex" flexDirection="column" gap="2.5" minH="70vh">
+      <Box alignItems="center" display="flex" justifyContent="space-between" mb="1">
+        <Skeleton h="20px" w="120px" />
+        <Skeleton h="20px" w="150px" />
+      </Box>
+      {Array.from({ length: 5 }, (_, index) => (
+        <LoadingCardSkeleton key={index} />
+      ))}
     </Box>
   )
 }
@@ -1020,11 +1117,7 @@ function App() {
           setSelectedDate={setSelectedDate}
         />
 
-        {isLoading && (
-          <Box bg="white" borderColor="gray.300" borderRadius="lg" borderWidth="1px" minH="70vh" p="4">
-            Laen seansse...
-          </Box>
-        )}
+        {isLoading && <LoadingScheduleSkeleton />}
         {loadError && (
           <Box
             bg="white"
