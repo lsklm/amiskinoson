@@ -47,7 +47,7 @@ interface MovieDescriptionParams {
   originalTitle?: string | null
   imdbId?: string | null
   imdbUrl?: string | null
-  translate?: 'background' | 'sync'
+  translate?: 'background' | 'status' | 'sync'
 }
 
 export async function getMovieDescription({ title, originalTitle, imdbId, imdbUrl, translate }: MovieDescriptionParams) {

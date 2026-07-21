@@ -1056,7 +1056,7 @@ function App() {
         return
       }
 
-      if (attempt > 8) {
+      if (attempt > 30) {
         setMovieDescriptions((current) => {
           const next = new Map(current)
           const currentDescription = next.get(group.key)
@@ -1083,7 +1083,7 @@ function App() {
           originalTitle: movie.originalTitle,
           imdbId: movie.imdbId,
           imdbUrl: movie.imdbUrl,
-          translate: 'sync',
+          translate: 'status',
         })
           .then((result) => {
             if (cancelled) {

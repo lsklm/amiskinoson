@@ -1308,6 +1308,10 @@ export async function getMovieDescription({ title, originalTitle, imdbId, imdbUr
       return entry.value;
     }
 
+    if (translate === "status") {
+      return pendingTranslationValue(entry.value);
+    }
+
     if (translate === "background") {
       translateAndCache(entry.value).catch(() => {});
 
