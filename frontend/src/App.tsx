@@ -60,6 +60,10 @@ const apolloCinemaNames = knownCinemaLocations
   .map((location) => location.cinema)
   .filter((cinema) => cinema.startsWith('Apollo Kino '))
 const descriptionLookupVersion = 2
+const backgroundRefreshDelayMs = 15000
+const initialVisibleMovieCount = 36
+const initialVisibleShowingCount = 36
+const visibleCountIncrement = 48
 const locationCitySessionKey = 'amiskinoson:location-city-attempted:v1'
 const cityCoordinates = [
   { city: 'Haapsalu', latitude: 58.9431, longitude: 23.5414 },
@@ -252,7 +256,10 @@ function App() {
   const [isFetching, setIsFetching] = useState(false)
   const [movieDescriptions, setMovieDescriptions] = useState(() => new Map())
   const [loadingDescriptionKey, setLoadingDescriptionKey] = useState(null)
+  const [visibleMovieCount, setVisibleMovieCount] = useState(initialVisibleMovieCount)
+  const [visibleShowingCount, setVisibleShowingCount] = useState(initialVisibleShowingCount)
   const searchInputRef = useRef(null)
+  const backgroundRefreshTimeoutRef = useRef(null)
   const didSyncInitialUrlRef = useRef(false)
   const shouldUseLocationCityRef = useRef(isDefaultUrl())
   const locationRequestPendingRef = useRef(false)
@@ -276,14 +283,17 @@ function App() {
         setScrapeProgress(freshData.scrapeProgress ?? null)
 
         if (options.backgroundAfterHit && freshData.cache === 'hit' && !freshData.refreshing) {
-          getShowings({ date, refresh: true })
-            .then((refreshData) => {
-              if (requestIdRef.current === requestId) {
-                setData(refreshData)
-                setScrapeProgress(refreshData.scrapeProgress ?? null)
-              }
-            })
-            .catch(() => {})
+          window.clearTimeout(backgroundRefreshTimeoutRef.current)
+          backgroundRefreshTimeoutRef.current = window.setTimeout(() => {
+            getShowings({ date, refresh: true })
+              .then((refreshData) => {
+                if (requestIdRef.current === requestId) {
+                  setData(refreshData)
+                  setScrapeProgress(refreshData.scrapeProgress ?? null)
+                }
+              })
+              .catch(() => {})
+          }, backgroundRefreshDelayMs)
         }
       }
     } catch (error) {
@@ -302,6 +312,10 @@ function App() {
     queueMicrotask(() => {
       loadShowings(selectedDate, { backgroundAfterHit: true, replaceImmediately: true })
     })
+
+    return () => {
+      window.clearTimeout(backgroundRefreshTimeoutRef.current)
+    }
   }, [loadShowings, selectedDate])
 
   useEffect(() => {
@@ -748,6 +762,19 @@ function App() {
       })
       .sort((left, right) => new Date(left.showings[0].startsAt) - new Date(right.showings[0].startsAt))
   }, [filteredShowings])
+  const visibleShowings = useMemo(
+    () => filteredShowings.slice(0, visibleShowingCount),
+    [filteredShowings, visibleShowingCount],
+  )
+  const visibleMovieGroups = useMemo(
+    () => groupedMovies.slice(0, visibleMovieCount),
+    [groupedMovies, visibleMovieCount],
+  )
+
+  useEffect(() => {
+    setVisibleMovieCount(initialVisibleMovieCount)
+    setVisibleShowingCount(initialVisibleShowingCount)
+  }, [ageRating, cinema, city, exactMovieKey, imdbRating, language, search, selectedDate, viewMode])
 
   useEffect(() => {
     applyPageSeo(
@@ -994,7 +1021,7 @@ function App() {
         />
 
         {isLoading && (
-          <Box bg="white" borderColor="gray.300" borderRadius="lg" borderWidth="1px" p="4">
+          <Box bg="white" borderColor="gray.300" borderRadius="lg" borderWidth="1px" minH="70vh" p="4">
             Laen seansse...
           </Box>
         )}
@@ -1072,7 +1099,7 @@ function App() {
               </Box>
             ) : viewMode === 'showings' ? (
               <Box aria-label="Seansid" as="section" display="flex" flexDirection="column" gap="2.5">
-                {filteredShowings.map((showing, index) => {
+                {visibleShowings.map((showing, index) => {
                   const preferredMetadata = preferredMovieMetadata.get(movieKey(showing))
 
                   return (
@@ -1090,10 +1117,28 @@ function App() {
                     />
                   )
                 })}
+                {visibleShowingCount < filteredShowings.length && (
+                  <Button
+                    alignSelf="center"
+                    bg="white"
+                    borderColor="gray.300"
+                    borderRadius="12px"
+                    borderWidth="1px"
+                    color="gray.900"
+                    fontWeight="800"
+                    mt="2"
+                    onClick={() => setVisibleShowingCount((count) => count + visibleCountIncrement)}
+                    px="5"
+                    variant="ghost"
+                    _hover={{ bg: '#e7f6f1' }}
+                  >
+                    Näita veel
+                  </Button>
+                )}
               </Box>
             ) : (
               <Box aria-label="Filmid" as="section" display="flex" flexDirection="column" gap="2.5">
-                {groupedMovies.map((group, index) => {
+                {visibleMovieGroups.map((group, index) => {
                   const isOnlySearchMatch = search.trim() && groupedMovies.length === 1
                   const isExpanded = isOnlySearchMatch || expandedMovieKeys.has(group.key)
                   const shouldShowDescription = viewMode === 'movies' && groupedMovies.length === 1
@@ -1122,6 +1167,24 @@ function App() {
                     />
                   )
                 })}
+                {visibleMovieCount < groupedMovies.length && (
+                  <Button
+                    alignSelf="center"
+                    bg="white"
+                    borderColor="gray.300"
+                    borderRadius="12px"
+                    borderWidth="1px"
+                    color="gray.900"
+                    fontWeight="800"
+                    mt="2"
+                    onClick={() => setVisibleMovieCount((count) => count + visibleCountIncrement)}
+                    px="5"
+                    variant="ghost"
+                    _hover={{ bg: '#e7f6f1' }}
+                  >
+                    Näita veel
+                  </Button>
+                )}
               </Box>
             )}
           </>
