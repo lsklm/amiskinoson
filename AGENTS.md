@@ -21,6 +21,7 @@ The frontend dev server hot-reloads UI changes. Restart the backend only after b
 
 - Full verification: `npm run verify`
 - SEO smoke test, with backend already running: `npm run smoke:seo`
+- Showings API smoke test, with backend already running: `npm run smoke:showings`
 - Backend typecheck: `npm run typecheck --prefix backend`
 - Frontend build: `npm run build --prefix frontend`
 
@@ -68,4 +69,4 @@ When SEO routing, metadata, sitemap, robots, or crawl fallback behavior changes,
 
 - Do not revert user changes.
 - If asked to amend the last release commit, stage only relevant files, run `git commit --amend --no-edit`, and force-update the current version tag.
-- The latest release tag in this repo is currently `v1.4.4`.
+- The latest release tag in this repo is currently `v1.4.5`.

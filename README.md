@@ -38,10 +38,10 @@ cd ../frontend
 npm install
 ```
 
-Create backend environment file:
+Create `backend/.env` if you want IMDb/OMDb enrichment:
 
 ```bash
-cp backend/.env.example backend/.env
+touch backend/.env
 ```
 
 Add your OMDb key:
@@ -98,9 +98,10 @@ npm run install:all
 npm run build
 npm run verify
 npm run smoke:seo
+npm run smoke:showings
 ```
 
-`npm run verify` builds the frontend, typechecks the backend, and builds the backend. `npm run smoke:seo` expects the backend to be running and checks server-rendered SEO metadata, robots, sitemap, and crawl fallback links.
+`npm run verify` builds the frontend, typechecks the backend, and builds the backend. `npm run smoke:seo` expects the backend to be running and checks server-rendered SEO metadata, robots, sitemap, and crawl fallback links. `npm run smoke:showings` expects the backend to be running and checks `/api/showings?date=today` and `date=tomorrow`.
 
 ## Zone.ee Deployment
 
@@ -155,6 +156,12 @@ Showings:
 GET /api/showings?date=today
 GET /api/showings?date=tomorrow
 GET /api/showings?date=today&refresh=1
+```
+
+API smoke test:
+
+```bash
+npm run smoke:showings
 ```
 
 Scrape progress:
@@ -227,13 +234,15 @@ Location-based city selection only runs on the default URL. Shared, searched, fi
 - `Seansid`: one row per showing.
 - `Filmid`: one row per movie with expandable showtimes.
 
-The movie view groups equivalent showings together, treats empty format and `2D` as the same movie, prefers Apollo metadata/images for the same film when available, and fills missing age ratings from other cinemas showing the same movie. On small screens the cards use the larger image URL; medium and large screens use thumbnails for denser layouts.
+The movie view groups equivalent showings together, treats empty format and `2D` as the same movie, prefers Apollo metadata/images for the same film when available, and fills missing age ratings from other cinemas showing the same movie. List cards use responsive thumbnails, including WebP `srcset` variants for Markus/Apollo CDN images when available; large poster URLs are kept for the lightbox.
 
 ## UI Notes
 
 - Main UI text is Estonian.
 - The default city filter is `Tallinn`.
 - Cards use a green/cyan palette.
+- Loading states use Chakra skeleton card placeholders.
+- Large result sets are progressively rendered with `Näita veel` to keep initial rendering lighter.
 - Movie titles, cinema names, languages, and age rating badges are clickable filter shortcuts.
 - Trailer links are shown as play buttons over thumbnails when available.
 

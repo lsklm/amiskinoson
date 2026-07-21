@@ -2,9 +2,8 @@
 
 ## High Priority
 
-- Add automated smoke tests for `/api/showings?date=today` and `date=tomorrow`.
 - Add persistent manual IMDb overrides for tricky titles and festival/event screenings.
-- Add a cache-status tooltip showing update time, next refresh time, and whether a background refresh is running.
+- Improve cache/source diagnostics with next refresh time and background-refresh state.
 - Add diagnostics for grouped movie duplicates, including title, original title, provider, format, and chosen grouping key.
 - Add a small automated test for default-URL geolocation city selection.
 
@@ -20,7 +19,7 @@
 
 - Add richer structured data if useful, such as `Organization`, `MovieTheater`, or selected `Event` pages.
 - Add a smoke command that starts the backend on a temporary port, runs SEO smoke tests, and stops it automatically.
-- Review image tags for meaningful `alt`, stable dimensions, and preview image fallbacks.
+- Review poster image accessibility semantics, including decorative thumbnail alt text, lightbox labels, and fallback images.
 - Monitor indexed query/filter pages and adjust `noindex,follow` rules if search engines still index noisy URLs.
 
 ## Data Quality
@@ -35,7 +34,8 @@
 
 - Move shared showing normalization into a typed schema or validator.
 - Remove temporary frontend `@ts-nocheck` markers by typing Chakra card components incrementally.
-- Add lint/build commands at repo root.
+- Add a repo-root lint command.
+- Consider deeper frontend code-splitting or Chakra bundle reduction if PageSpeed total blocking time remains a priority.
 - Add tests for language normalization, age rating normalization, city mapping, and cache behavior.
 - Add cache pruning for old date keys.
 - Add responsive visual regression checks for `Seansid`, `Filmid`, expanded showtimes, and the lightbox.

@@ -7,6 +7,7 @@
     "build": "sh scripts/build-production.sh",
     "deploy:zone": "sh scripts/deploy-zone.sh",
     "smoke:seo": "npm run smoke:seo --prefix backend",
+    "smoke:showings": "npm run smoke:showings --prefix backend",
     "start": "npm run start --prefix backend",
     "typecheck": "npm run typecheck --prefix backend && npm run build --prefix frontend",
     "verify": "npm run build --prefix frontend && npm run typecheck --prefix backend && npm run build --prefix backend"
