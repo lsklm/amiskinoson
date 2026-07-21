@@ -539,3 +539,38 @@ export function inlineFilterStyles(color = 'inherit') {
 }
 
 export const metadataFilterStyles = inlineFilterStyles(colors.primaryDark)
+
+function markusImageVariant(value: string, width: number) {
+  try {
+    const url = new URL(value)
+
+    if (url.hostname !== 'images.markus.live') {
+      return null
+    }
+
+    url.searchParams.set('width', String(width))
+    url.searchParams.set('height', String(Math.round(width * 9 / 16)))
+    url.searchParams.set('format', 'webp')
+    url.searchParams.set('quality', '70')
+
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+export function thumbnailSrcSet(value?: string | null) {
+  if (!value) {
+    return undefined
+  }
+
+  const variants = [140, 180, 220, 300, 350]
+    .map((width) => {
+      const url = markusImageVariant(value, width)
+
+      return url ? `${url} ${width}w` : null
+    })
+    .filter(Boolean)
+
+  return variants.length > 0 ? variants.join(', ') : undefined
+}

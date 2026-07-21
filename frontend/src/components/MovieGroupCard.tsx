@@ -13,6 +13,7 @@ import {
   normalizeLanguageFilter,
   officialCinemaDetails,
   showingKey,
+  thumbnailSrcSet,
 } from '../utils/cinema'
 
 export function MovieGroupCard({
@@ -128,6 +129,7 @@ export function MovieGroupCard({
                 objectPosition="center"
                 sizes="(max-width: 54.99em) 100vw, (max-width: 69.99em) 220px, 180px"
                 src={thumbnailUrl}
+                srcSet={thumbnailSrcSet(thumbnailUrl)}
                 transition="transform 0.16s ease"
                 w="100%"
                 _hover={{ transform: 'scale(1.03)' }}

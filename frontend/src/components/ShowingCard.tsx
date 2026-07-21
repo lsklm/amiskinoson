@@ -11,6 +11,7 @@ import {
   normalizeAgeRatingFilter,
   normalizeLanguageFilter,
   showingKey,
+  thumbnailSrcSet,
 } from '../utils/cinema'
 
 export function ShowingCard({
@@ -106,6 +107,7 @@ export function ShowingCard({
               objectPosition="center"
               sizes="(max-width: 54.99em) 118px, (max-width: 69.99em) 36vw, 180px"
               src={thumbnailUrl}
+              srcSet={thumbnailSrcSet(thumbnailUrl)}
               transition="transform 0.16s ease"
               w="100%"
               _hover={{ transform: 'scale(1.03)' }}
