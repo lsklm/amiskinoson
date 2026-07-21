@@ -295,7 +295,7 @@ export function ShowingCard({
         <Button
           asChild
           alignSelf="center"
-          bg="#0f9f6e"
+          bg="#087553"
           borderRadius="12px"
           color="white"
           fontWeight="800"
@@ -304,7 +304,7 @@ export function ShowingCard({
           justifySelf="end"
           minH="38px"
           px="3.5"
-          _hover={{ bg: '#087553' }}
+          _hover={{ bg: '#064e3b' }}
         >
           <Link href={showing.bookingUrl} target="_blank">
             Osta pilet

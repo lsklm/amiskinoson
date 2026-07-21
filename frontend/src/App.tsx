@@ -63,8 +63,8 @@ const apolloCinemaNames = knownCinemaLocations
   .filter((cinema) => cinema.startsWith('Apollo Kino '))
 const descriptionLookupVersion = 2
 const backgroundRefreshDelayMs = 15000
-const initialVisibleMovieCount = 36
-const initialVisibleShowingCount = 36
+const initialDesktopVisibleCount = 36
+const initialMobileVisibleCount = 12
 const visibleCountIncrement = 48
 const locationCitySessionKey = 'amiskinoson:location-city-attempted:v1'
 const cityCoordinates = [
@@ -236,6 +236,16 @@ function ScrapeProgressBar({ progress }) {
   )
 }
 
+function initialVisibleCount() {
+  if (typeof window === 'undefined') {
+    return initialMobileVisibleCount
+  }
+
+  return window.matchMedia('(min-width: 55em)').matches
+    ? initialDesktopVisibleCount
+    : initialMobileVisibleCount
+}
+
 function LoadingCardSkeleton() {
   return (
     <Grid
@@ -353,8 +363,8 @@ function App() {
   const [isFetching, setIsFetching] = useState(false)
   const [movieDescriptions, setMovieDescriptions] = useState(() => new Map())
   const [loadingDescriptionKey, setLoadingDescriptionKey] = useState(null)
-  const [visibleMovieCount, setVisibleMovieCount] = useState(initialVisibleMovieCount)
-  const [visibleShowingCount, setVisibleShowingCount] = useState(initialVisibleShowingCount)
+  const [visibleMovieCount, setVisibleMovieCount] = useState(() => initialVisibleCount())
+  const [visibleShowingCount, setVisibleShowingCount] = useState(() => initialVisibleCount())
   const searchInputRef = useRef(null)
   const backgroundRefreshTimeoutRef = useRef(null)
   const didSyncInitialUrlRef = useRef(false)
@@ -869,8 +879,10 @@ function App() {
   )
 
   useEffect(() => {
-    setVisibleMovieCount(initialVisibleMovieCount)
-    setVisibleShowingCount(initialVisibleShowingCount)
+    const nextInitialVisibleCount = initialVisibleCount()
+
+    setVisibleMovieCount(nextInitialVisibleCount)
+    setVisibleShowingCount(nextInitialVisibleCount)
   }, [ageRating, cinema, city, exactMovieKey, imdbRating, language, search, selectedDate, viewMode])
 
   useEffect(() => {
@@ -1070,8 +1082,8 @@ function App() {
               ['movies', 'Filmid'],
             ].map(([value, label]) => (
               <Button
-                bg={viewMode === value ? '#0d9488' : 'white'}
-                borderColor={viewMode === value ? '#0d9488' : 'gray.300'}
+                bg={viewMode === value ? '#087553' : 'white'}
+                borderColor={viewMode === value ? '#087553' : 'gray.300'}
                 borderRadius="12px"
                 borderWidth="1px"
                 color={viewMode === value ? 'white' : 'gray.700'}
@@ -1082,7 +1094,7 @@ function App() {
                 onClick={() => setViewMode(value)}
                 px={{ base: 3, md: 4 }}
                 variant="ghost"
-                _hover={{ bg: viewMode === value ? '#0f766e' : '#e7f6f1' }}
+                _hover={{ bg: viewMode === value ? '#064e3b' : '#e7f6f1' }}
               >
                 {label}
               </Button>

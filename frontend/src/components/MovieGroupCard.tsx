@@ -395,7 +395,7 @@ export function MovieGroupCard({
           )}
           {toggleEnabled && (
             <Button
-              bg={isExpanded ? '#0d9488' : '#0f9f6e'}
+              bg={isExpanded ? '#0f766e' : '#087553'}
               borderRadius="12px"
               color="white"
               fontWeight="800"
@@ -407,7 +407,7 @@ export function MovieGroupCard({
               justifySelf="end"
               onClick={onToggle}
               px="3.5"
-              _hover={{ bg: isExpanded ? '#0f766e' : '#087553' }}
+              _hover={{ bg: '#064e3b' }}
             >
               {isExpanded ? 'Peida seansid' : 'Näita seansse'}
             </Button>
@@ -503,14 +503,14 @@ export function MovieGroupCard({
                 </Box>
                 <Button
                   asChild
-                  bg="#0f9f6e"
+                  bg="#087553"
                   borderRadius="12px"
                   color="white"
                   fontWeight="800"
                   justifySelf="end"
                   minH="36px"
                   px="3"
-                  _hover={{ bg: '#087553' }}
+                  _hover={{ bg: '#064e3b' }}
                 >
                   <Link href={showing.bookingUrl} target="_blank">
                     Osta pilet

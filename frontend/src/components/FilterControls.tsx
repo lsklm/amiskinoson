@@ -228,8 +228,8 @@ export function FilterControls({
                 ['tomorrow', 'Homme'],
               ].map(([value, label]) => (
                 <Button
-                  bg={selectedDate === value ? '#0f9f6e' : 'transparent'}
-                  borderColor={selectedDate === value ? '#0f9f6e' : 'gray.300'}
+                  bg={selectedDate === value ? '#087553' : 'transparent'}
+                  borderColor={selectedDate === value ? '#087553' : 'gray.300'}
                   borderRadius="12px"
                   borderWidth="1px"
                   color={selectedDate === value ? 'white' : 'gray.700'}
@@ -241,7 +241,7 @@ export function FilterControls({
                   onClick={() => setSelectedDate(value)}
                   px="2"
                   variant="ghost"
-                  _hover={{ bg: selectedDate === value ? '#087553' : '#e7f6f1' }}
+                  _hover={{ bg: selectedDate === value ? '#064e3b' : '#e7f6f1' }}
                 >
                   {label}
                 </Button>
@@ -525,12 +525,12 @@ export function FilterControls({
                     Tühjenda
                   </Button>
                   <Button
-                    bg="#0f9f6e"
+                    bg="#087553"
                     borderRadius="12px"
                     color="white"
                     fontWeight="800"
                     onClick={() => setIsFilterDialogOpen(false)}
-                    _hover={{ bg: '#087553' }}
+                    _hover={{ bg: '#064e3b' }}
                   >
                     Valmis
                   </Button>
