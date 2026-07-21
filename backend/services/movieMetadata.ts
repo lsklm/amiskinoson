@@ -126,22 +126,31 @@ async function saveCache() {
   return cacheSavePromise;
 }
 
-async function loadDescriptionCache() {
-  if (!descriptionCacheLoadPromise) {
-    descriptionCacheLoadPromise = readFile(descriptionCacheFilePath, "utf8")
-      .then((contents) => JSON.parse(contents))
-      .then((entries) => {
-        Object.entries(entries as Record<string, DescriptionCacheEntry>).forEach(([key, entry]) => {
-          if (entry && Number.isFinite(entry.expiresAt)) {
-            descriptionCache.set(key, entry);
-          }
-        });
-      })
-      .catch((error) => {
-        if (error.code !== "ENOENT") {
-          console.warn(`Movie description cache load failed: ${error.message}`);
-        }
-      });
+async function readDescriptionCacheFromDisk() {
+  try {
+    const entries = JSON.parse(await readFile(descriptionCacheFilePath, "utf8"));
+
+    descriptionCache.clear();
+    Object.entries(entries as Record<string, DescriptionCacheEntry>).forEach(([key, entry]) => {
+      if (entry && Number.isFinite(entry.expiresAt)) {
+        descriptionCache.set(key, entry);
+      }
+    });
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      descriptionCache.clear();
+      return;
+    }
+
+    console.warn(`Movie description cache load failed: ${error.message}`);
+  }
+}
+
+async function loadDescriptionCache({ force = false } = {}) {
+  if (force) {
+    descriptionCacheLoadPromise = readDescriptionCacheFromDisk();
+  } else if (!descriptionCacheLoadPromise) {
+    descriptionCacheLoadPromise = readDescriptionCacheFromDisk();
   }
 
   return descriptionCacheLoadPromise;
@@ -1258,7 +1267,7 @@ function descriptionCacheKeys({ title, originalTitle, imdbId, imdbUrl: url }) {
 }
 
 export async function getMovieDescription({ title, originalTitle, imdbId, imdbUrl: url, translate = "sync" }) {
-  await loadDescriptionCache();
+  await loadDescriptionCache({ force: translate === "status" });
 
   const keys = [...new Set(descriptionCacheKeys({ title, originalTitle, imdbId, imdbUrl: url }))];
   const now = Date.now();
