@@ -1072,11 +1072,13 @@ function App() {
               </Box>
             ) : viewMode === 'showings' ? (
               <Box aria-label="Seansid" as="section" display="flex" flexDirection="column" gap="2.5">
-                {filteredShowings.map((showing) => {
+                {filteredShowings.map((showing, index) => {
                   const preferredMetadata = preferredMovieMetadata.get(movieKey(showing))
 
                   return (
                     <ShowingCard
+                      imageFetchPriority={index === 0 ? 'high' : 'auto'}
+                      imageLoading={index === 0 ? 'eager' : 'lazy'}
                       key={showingKey(showing)}
                       onAgeRating={setAgeRating}
                       onCinema={setCinema}
@@ -1091,7 +1093,7 @@ function App() {
               </Box>
             ) : (
               <Box aria-label="Filmid" as="section" display="flex" flexDirection="column" gap="2.5">
-                {groupedMovies.map((group) => {
+                {groupedMovies.map((group, index) => {
                   const isOnlySearchMatch = search.trim() && groupedMovies.length === 1
                   const isExpanded = isOnlySearchMatch || expandedMovieKeys.has(group.key)
                   const shouldShowDescription = viewMode === 'movies' && groupedMovies.length === 1
@@ -1104,6 +1106,8 @@ function App() {
                       description={movieDescription?.description}
                       descriptionSource={movieDescription?.source}
                       group={group}
+                      imageFetchPriority={index === 0 ? 'high' : 'auto'}
+                      imageLoading={index === 0 ? 'eager' : 'lazy'}
                       isDescriptionLoading={shouldShowDescription && loadingDescriptionKey === group.key}
                       isExpanded={isExpanded}
                       key={group.key}

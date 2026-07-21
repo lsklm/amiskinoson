@@ -14,6 +14,8 @@ import {
 } from '../utils/cinema'
 
 export function ShowingCard({
+  imageFetchPriority = 'auto',
+  imageLoading = 'lazy',
   showing,
   preferredMetadata,
   onAgeRating,
@@ -29,6 +31,7 @@ export function ShowingCard({
   const displayImdbUrl = preferredMetadata?.imdbUrl || showing.imdbUrl
   const posterUrl = preferredMetadata?.posterUrl || showing.posterUrl
   const largePosterUrl = preferredMetadata?.largePosterUrl || showing.largePosterUrl
+  const thumbnailUrl = posterUrl || largePosterUrl || '/favicon.svg'
   const trailerUrl = preferredMetadata?.trailerUrl || showing.trailerUrl
 
   return (
@@ -40,6 +43,8 @@ export function ShowingCard({
       borderRadius="lg"
       borderWidth="1px"
       columnGap={{ base: 4, lg: 3 }}
+      contentVisibility="auto"
+      containIntrinsicSize={{ base: '280px', md: '190px', lg: '118px' }}
       key={showingKey(showing)}
       overflow="hidden"
       rowGap={{ base: 0, lg: 0 }}
@@ -93,11 +98,14 @@ export function ShowingCard({
           <Box as="picture" display="block" h="100%" inset="0" position="absolute" w="100%">
             <Image
               alt=""
+              decoding="async"
+              fetchPriority={imageFetchPriority}
               h="100%"
-              loading="lazy"
+              loading={imageLoading}
               objectFit="cover"
               objectPosition="center"
-              src={largePosterUrl || posterUrl || '/favicon.svg'}
+              sizes="(max-width: 54.99em) 118px, (max-width: 69.99em) 36vw, 180px"
+              src={thumbnailUrl}
               transition="transform 0.16s ease"
               w="100%"
               _hover={{ transform: 'scale(1.03)' }}

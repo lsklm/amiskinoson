@@ -20,6 +20,8 @@ export function MovieGroupCard({
   dateKey,
   description,
   descriptionSource,
+  imageFetchPriority = 'auto',
+  imageLoading = 'lazy',
   cinemaLinksEnabled = false,
   isDescriptionLoading = false,
   isExpanded,
@@ -35,6 +37,7 @@ export function MovieGroupCard({
   const movie = group.movie
   const usesDescriptionLayout = Boolean(description || isDescriptionLoading)
   const showOriginalTitle = movie.originalTitle && !isSameMovieTitle(movie.title, movie.originalTitle)
+  const thumbnailUrl = movie.posterUrl || movie.largePosterUrl || '/favicon.svg'
 
   function renderCinemaName(showing) {
     const cinemaUrl = officialCinemaDetails[showing.cinema]?.scheduleUrl(dateKey)
@@ -75,6 +78,8 @@ export function MovieGroupCard({
       borderColor="gray.300"
       borderRadius="lg"
       borderWidth="1px"
+      contentVisibility="auto"
+      containIntrinsicSize={{ base: '360px', md: '190px', lg: '128px' }}
       overflow="hidden"
     >
       <Grid
@@ -115,11 +120,14 @@ export function MovieGroupCard({
               <Image
                 alt=""
                 aspectRatio="16 / 9"
+                decoding="async"
+                fetchPriority={imageFetchPriority}
                 h="100%"
-                loading="lazy"
+                loading={imageLoading}
                 objectFit="cover"
                 objectPosition="center"
-                src={movie.largePosterUrl || movie.posterUrl || '/favicon.svg'}
+                sizes="(max-width: 54.99em) 100vw, (max-width: 69.99em) 220px, 180px"
+                src={thumbnailUrl}
                 transition="transform 0.16s ease"
                 w="100%"
                 _hover={{ transform: 'scale(1.03)' }}
