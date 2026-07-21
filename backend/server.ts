@@ -287,7 +287,7 @@ function onlyCurrentOrFuture(showings, requestedDate) {
   return showings.filter((showing) => showingLocalDateTimeKey(showing) >= minimumDateTimeKey);
 }
 
-function optimizedApolloPosterUrl(value) {
+function optimizedPosterUrl(value) {
   if (!value) {
     return value;
   }
@@ -315,7 +315,7 @@ function ensureShowingCity(showing) {
     ...showing,
     city: showing.city || cityForCinema(showing.cinema),
     language: showing.language || "inglise",
-    posterUrl: showing.provider === "apollo" ? optimizedApolloPosterUrl(showing.posterUrl) : showing.posterUrl,
+    posterUrl: optimizedPosterUrl(showing.posterUrl),
   };
 }
 
