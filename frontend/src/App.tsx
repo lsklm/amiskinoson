@@ -1029,7 +1029,9 @@ function App() {
 
     const group = groupedMovies[0]
 
-    if (movieDescriptions.get(group.key)?.version === descriptionLookupVersion) {
+    const existingDescription = movieDescriptions.get(group.key)
+
+    if (existingDescription?.version === descriptionLookupVersion && existingDescription.translationStatus !== 'pending') {
       return
     }
 
