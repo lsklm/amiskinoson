@@ -1322,7 +1322,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.4.4 ©{' '}
+                A mis kinos on? v1.4.5 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"
