@@ -538,4 +538,4 @@ export function inlineFilterStyles(color = 'inherit') {
   }
 }
 
-export const metadataFilterStyles = inlineFilterStyles(colors.secondary)
+export const metadataFilterStyles = inlineFilterStyles(colors.primaryDark)

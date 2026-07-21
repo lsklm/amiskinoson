@@ -287,11 +287,35 @@ function onlyCurrentOrFuture(showings, requestedDate) {
   return showings.filter((showing) => showingLocalDateTimeKey(showing) >= minimumDateTimeKey);
 }
 
+function optimizedApolloPosterUrl(value) {
+  if (!value) {
+    return value;
+  }
+
+  try {
+    const url = new URL(value);
+
+    if (url.hostname !== "images.markus.live") {
+      return value;
+    }
+
+    url.searchParams.set("width", "350");
+    url.searchParams.set("height", "200");
+    url.searchParams.set("format", "webp");
+    url.searchParams.set("quality", "75");
+
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
+
 function ensureShowingCity(showing) {
   return {
     ...showing,
     city: showing.city || cityForCinema(showing.cinema),
     language: showing.language || "inglise",
+    posterUrl: showing.provider === "apollo" ? optimizedApolloPosterUrl(showing.posterUrl) : showing.posterUrl,
   };
 }
 
@@ -495,7 +519,7 @@ app.get("/api/scrape-progress", (req, res) => {
 
   const requestedDate = req.query.date?.toString() === "tomorrow" ? "tomorrow" : "today";
   const dateKey = selectedDateKey(requestedDate);
-  const scheduleCacheKey = `showings:v32:all:${dateKey}`;
+  const scheduleCacheKey = `showings:v33:all:${dateKey}`;
   const progress = scrapeProgressByKey.get(scheduleCacheKey);
 
   res.json({
@@ -512,7 +536,7 @@ app.get("/api/showings", async (req, res, next) => {
     const requestedDate = req.query.date?.toString() === "tomorrow" ? "tomorrow" : "today";
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
-    const scheduleCacheKey = `showings:v32:all:${dateKey}`;
+    const scheduleCacheKey = `showings:v33:all:${dateKey}`;
     const { value, cache, updatedAt, refreshing } = await getCached<SchedulePayload | any[]>(
       scheduleCacheKey,
       scheduleTtlMs,

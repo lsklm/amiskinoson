@@ -49,6 +49,22 @@ function largerImageUrl(value) {
   return url.toString();
 }
 
+function posterImageUrl(value) {
+  const resolvedUrl = absoluteUrl(value);
+
+  if (!resolvedUrl) {
+    return null;
+  }
+
+  const url = new URL(resolvedUrl);
+  url.searchParams.set("width", "350");
+  url.searchParams.set("height", "200");
+  url.searchParams.set("format", "webp");
+  url.searchParams.set("quality", "75");
+
+  return url.toString();
+}
+
 function splitLanguageList(value) {
   if (!value) return [];
   return normalizeLanguageList(value
@@ -170,7 +186,7 @@ export async function getApolloSchedule(theatreAreaId = "1004", date = todayForA
         format: options.Formaat?.value || null,
         eventUrl: absoluteUrl(eventUrl),
         bookingUrl: absoluteUrl(bookingUrl),
-        posterUrl: absoluteUrl(posterUrl),
+        posterUrl: posterImageUrl(posterUrl),
         largePosterUrl: largerImageUrl(posterUrl),
         trailerUrl: absoluteUrl(trailerButton.attr("data-src")),
       };
@@ -185,7 +201,7 @@ export async function getApolloRegionalSchedule(date = todayForApollo()) {
   for (const theatreAreaId of APOLLO_THEATRE_AREA_IDS) {
     try {
       const { value } = await getCached(
-        `apollo-area:v1:${theatreAreaId}:${date}`,
+        `apollo-area:v2:${theatreAreaId}:${date}`,
         APOLLO_CACHE_TTL_MS,
         () => getApolloSchedule(theatreAreaId, date),
         { staleOnError: true },
