@@ -1097,7 +1097,7 @@ function App() {
 
             setDescriptionResult(result)
 
-            if (result.translationStatus === 'pending') {
+            if (!result.translatedDescription && result.translationStatus !== 'ready') {
               pollTranslatedDescription(attempt + 1)
             }
           })

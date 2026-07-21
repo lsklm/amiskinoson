@@ -7,7 +7,7 @@ async function getJson(path: string, params: Record<string, string | undefined>)
     }
   })
 
-  const response = await fetch(url)
+  const response = await fetch(url, { cache: 'no-store' })
 
   if (!response.ok) {
     let message = response.statusText

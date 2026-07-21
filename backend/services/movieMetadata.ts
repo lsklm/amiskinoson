@@ -180,11 +180,14 @@ function hasEstonianSignals(value: string) {
 }
 
 function shouldTranslateDescription(value: DescriptionValue | null) {
+  return Boolean(process.env.OPENAI_API_KEY && needsDescriptionTranslation(value));
+}
+
+function needsDescriptionTranslation(value: DescriptionValue | null) {
   const description = translationSourceDescription(value);
 
   return Boolean(
-    process.env.OPENAI_API_KEY &&
-      description &&
+    description &&
       !hasEstonianSignals(description) &&
       (!value?.translatedDescription || value.translationVersion !== descriptionTranslationVersion),
   );
