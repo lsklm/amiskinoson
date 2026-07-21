@@ -63,8 +63,9 @@ const apolloCinemaNames = knownCinemaLocations
   .filter((cinema) => cinema.startsWith('Apollo Kino '))
 const descriptionLookupVersion = 2
 const backgroundRefreshDelayMs = 15000
-const initialDesktopVisibleCount = 36
+const initialDesktopVisibleCount = 24
 const initialMobileVisibleCount = 12
+const progressPollingDelayMs = 5000
 const visibleCountIncrement = 48
 const locationCitySessionKey = 'amiskinoson:location-city-attempted:v1'
 const cityCoordinates = [
@@ -461,12 +462,22 @@ function App() {
       }
     }
 
-    loadProgress()
-    const intervalId = window.setInterval(loadProgress, 1000)
+    let intervalId = null
+    const timeoutId = window.setTimeout(
+      () => {
+        loadProgress()
+        intervalId = window.setInterval(loadProgress, 1000)
+      },
+      data?.refreshing ? 0 : progressPollingDelayMs,
+    )
 
     return () => {
       isCancelled = true
-      window.clearInterval(intervalId)
+      window.clearTimeout(timeoutId)
+
+      if (intervalId) {
+        window.clearInterval(intervalId)
+      }
     }
   }, [data?.refreshing, isFetching, selectedDate])
 
