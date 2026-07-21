@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { useEffect, useState } from 'react'
 import { Badge, Box, Button, Grid, Heading, Image, Link, Text } from '@chakra-ui/react'
 import { ImdbRatingInline } from './ImdbRatingInline'
 import {
@@ -21,6 +22,7 @@ export function MovieGroupCard({
   dateKey,
   description,
   descriptionSource,
+  translationStatus,
   imageFetchPriority = 'auto',
   imageLoading = 'lazy',
   cinemaLinksEnabled = false,
@@ -37,8 +39,24 @@ export function MovieGroupCard({
 }) {
   const movie = group.movie
   const usesDescriptionLayout = Boolean(description || isDescriptionLoading)
+  const [translationDotCount, setTranslationDotCount] = useState(1)
   const showOriginalTitle = movie.originalTitle && !isSameMovieTitle(movie.title, movie.originalTitle)
   const thumbnailUrl = movie.posterUrl || movie.largePosterUrl || '/favicon.svg'
+
+  useEffect(() => {
+    if (translationStatus !== 'pending') {
+      setTranslationDotCount(1)
+      return undefined
+    }
+
+    const intervalId = window.setInterval(() => {
+      setTranslationDotCount((current) => (current >= 3 ? 1 : current + 1))
+    }, 500)
+
+    return () => {
+      window.clearInterval(intervalId)
+    }
+  }, [translationStatus])
 
   function renderCinemaName(showing) {
     const cinemaUrl = officialCinemaDetails[showing.cinema]?.scheduleUrl(dateKey)
@@ -230,6 +248,16 @@ export function MovieGroupCard({
                   <Box as="span" color="gray.500">
                     {' '}
                     ({descriptionSource})
+                  </Box>
+                )}
+                {description && translationStatus === 'pending' && (
+                  <Box color="gray.500" mt="1">
+                    Tõlgin eesti keelde{'.'.repeat(translationDotCount)}
+                  </Box>
+                )}
+                {description && translationStatus === 'failed' && (
+                  <Box color="gray.500" mt="1">
+                    Tõlge eesti keelde ebaõnnestus.
                   </Box>
                 )}
               </Text>

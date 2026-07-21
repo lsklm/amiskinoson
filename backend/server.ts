@@ -603,6 +603,7 @@ app.get("/api/movie-description", async (req, res, next) => {
     const originalTitle = req.query.originalTitle?.toString() ?? "";
     const imdbId = req.query.imdbId?.toString() || null;
     const imdbUrl = req.query.imdbUrl?.toString() || null;
+    const translate = req.query.translate?.toString() === "background" ? "background" : "sync";
 
     if (!title && !originalTitle && !imdbId && !imdbUrl) {
       res.status(400).json({ error: "Missing movie identifier" });
@@ -614,6 +615,7 @@ app.get("/api/movie-description", async (req, res, next) => {
       originalTitle,
       imdbId,
       imdbUrl,
+      translate,
     });
 
     res.json({
@@ -622,7 +624,12 @@ app.get("/api/movie-description", async (req, res, next) => {
       imdbId,
       imdbUrl,
       description: description?.description ?? null,
+      originalDescription: description?.originalDescription ?? null,
+      originalSource: description?.originalSource ?? null,
       source: description?.source ?? null,
+      translatedDescription: description?.translatedDescription ?? null,
+      translationStatus: description?.translationStatus ?? null,
+      translationSource: description?.translationSource ?? null,
     });
   } catch (error) {
     next(error);

@@ -48,9 +48,10 @@ Add your OMDb key:
 
 ```env
 OMDB_API_KEY=your_omdb_key_here
+OPENAI_API_KEY=your_openai_api_key_here
 ```
 
-The app still works without the key, but IMDb ratings will be disabled.
+The app still works without these keys. Without `OMDB_API_KEY`, IMDb ratings and OMDb descriptions are disabled. Without `OPENAI_API_KEY`, movie descriptions are shown in their original language instead of being translated to Estonian. You can override the translation model with `OPENAI_TRANSLATION_MODEL`; otherwise the backend uses `gpt-4.1-mini`.
 
 ## Run
 
@@ -207,7 +208,14 @@ IMDb metadata cache:
 - TTL: 12 hours
 - Caches successful ratings and missing/N/A results
 
-Both cache files are ignored by git.
+Movie description cache:
+
+- File: `backend/.cache/movie-descriptions.json`
+- Movie descriptions and Estonian translations are cached permanently
+- Translations are lazy: only the single movie description view triggers translation, never the full schedule scrape
+- Regenerate cached translations after prompt changes with `npm run descriptions:invalidate-translations --prefix backend`
+
+Cache files are ignored by git.
 
 ## Frontend Filters
 

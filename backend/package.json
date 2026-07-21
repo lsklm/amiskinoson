@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "nodemon --watch . --ext ts,json --ignore dist --exec \"npm run build && node --env-file-if-exists=.env dist/server.js\"",
+    "descriptions:invalidate-translations": "node scripts/invalidate-description-translations.mjs",
     "smoke:seo": "node scripts/seo-smoke.mjs",
     "smoke:showings": "node scripts/showings-smoke.mjs",
     "start": "npm run build && node --env-file-if-exists=.env dist/server.js",

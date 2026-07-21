@@ -17,7 +17,13 @@ interface MovieLookupContext {
 
 interface DescriptionValue {
   description: string | null;
+  originalDescription?: string | null;
+  originalSource?: string | null;
   source: string | null;
+  translatedDescription?: string | null;
+  translationStatus?: "failed" | "pending" | "ready";
+  translationSource?: string | null;
+  translationVersion?: number;
 }
 
 interface ApolloMovieValue {
@@ -63,7 +69,9 @@ interface ImdbSuggestionResult {
 const metadataCache = new Map<string, MetadataCacheEntry>();
 const descriptionCache = new Map<string, DescriptionCacheEntry>();
 const cacheTtlMs = 12 * 60 * 60 * 1000;
-const descriptionCacheTtlMs = 30 * 24 * 60 * 60 * 1000;
+const descriptionCacheTtlMs = Number.MAX_SAFE_INTEGER;
+const descriptionTranslationVersion = 3;
+const openAiTranslationModel = process.env.OPENAI_TRANSLATION_MODEL ?? "gpt-4.1-mini";
 const ratingsDatasetTtlMs = 24 * 60 * 60 * 1000;
 const cacheDirectory = path.join(process.cwd(), ".cache");
 const cacheFilePath = path.join(cacheDirectory, "imdb-metadata.json");
@@ -75,6 +83,7 @@ let cacheSavePromise = Promise.resolve();
 let descriptionCacheLoadPromise = null;
 let descriptionCacheSavePromise = Promise.resolve();
 let ratingsDatasetPromise = null;
+const descriptionTranslationPromises = new Map<string, Promise<DescriptionValue | null>>();
 const cinemaContextCache = new Map<string, { value: MovieLookupContext; expiresAt: number }>();
 
 async function loadCache() {
@@ -162,6 +171,252 @@ function cleanTitle(value) {
     .replace(/\s*\(\d{4}\)\s*$/, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function hasEstonianSignals(value: string) {
+  const normalized = ` ${value.toLocaleLowerCase("et-EE")} `;
+
+  return /[õäöüšž]/i.test(value) || /\b(ning|või|kui|kes|mis|kus|see|ühes|tema|filmi)\b/.test(normalized);
+}
+
+function shouldTranslateDescription(value: DescriptionValue | null) {
+  const description = translationSourceDescription(value);
+
+  return Boolean(
+    process.env.OPENAI_API_KEY &&
+      description &&
+      !hasEstonianSignals(description) &&
+      (!value?.translatedDescription || value.translationVersion !== descriptionTranslationVersion),
+  );
+}
+
+function translatedDescriptionValue(value: DescriptionValue, translatedDescription: string): DescriptionValue {
+  const originalSource = value.originalSource ?? value.source;
+
+  return {
+    ...value,
+    description: translatedDescription,
+    originalDescription: value.originalDescription ?? value.description,
+    originalSource,
+    source: originalSource ? `${originalSource}, OpenAI tõlge` : "OpenAI tõlge",
+    translatedDescription,
+    translationStatus: "ready",
+    translationSource: "OpenAI tõlge",
+    translationVersion: descriptionTranslationVersion,
+  };
+}
+
+function failedTranslationValue(value: DescriptionValue | null): DescriptionValue | null {
+  return shouldTranslateDescription(value)
+    ? {
+        ...value!,
+        description: value!.originalDescription ?? value!.description,
+        originalDescription: value!.originalDescription ?? value!.description,
+        originalSource: value!.originalSource ?? value!.source,
+        source: value!.originalSource ?? value!.source,
+        translationStatus: "failed",
+      }
+    : value;
+}
+
+function normalizeDescriptionValue(value: DescriptionValue | null): DescriptionValue | null {
+  if ((value?.translationStatus === "pending" || value?.translationStatus === "failed") && !value.translatedDescription) {
+    return {
+      ...value,
+      description: value.originalDescription ?? value.description,
+      source: value.originalSource ?? value.source,
+      translationStatus: undefined,
+    };
+  }
+
+  if (!value?.translatedDescription) {
+    return value;
+  }
+
+  const originalSource = value.originalSource ?? value.source?.split(",")[0]?.trim() ?? null;
+
+  return {
+    ...value,
+    originalSource,
+    source: originalSource ? `${originalSource}, OpenAI tõlge` : "OpenAI tõlge",
+    translationSource: "OpenAI tõlge",
+  };
+}
+
+function translationSourceDescription(value: DescriptionValue | null) {
+  return value?.originalDescription?.trim() || value?.description?.trim() || "";
+}
+
+function responseOutputText(json: unknown) {
+  if (!json || typeof json !== "object") {
+    return "";
+  }
+
+  const response = json as {
+    output?: Array<{
+      content?: Array<{
+        text?: string;
+      }>;
+    }>;
+    output_text?: string;
+  };
+
+  if (typeof response.output_text === "string") {
+    return response.output_text;
+  }
+
+  return (response.output ?? [])
+    .flatMap((item) => item.content ?? [])
+    .map((content) => content.text)
+    .filter((text): text is string => typeof text === "string")
+    .join("\n");
+}
+
+function translationSystemPrompt() {
+  return [
+    "You are a professional Estonian film editor and localization specialist.",
+    "",
+    "Your task is to adapt English movie descriptions into natural, idiomatic Estonian suitable for an Estonian cinema, streaming service, television guide, or film database.",
+    "",
+    "The result must sound as though it was originally written by a skilled native Estonian copywriter. Do not translate mechanically or preserve English sentence structures.",
+    "",
+    "Rules:",
+    "",
+    "1. Use the supplied Estonian movie title whenever the movie title appears in the description. Preserve that Estonian title exactly as written. Do not translate, decline, modify, or replace it.",
+    "",
+    "2. Preserve the meaning, plot facts, character relationships, setting, genre, and tone of the source. Do not invent information, remove important information, or add opinions.",
+    "",
+    "3. Rewrite freely where necessary. Translate meaning and intent, not individual words or sentence structure.",
+    "",
+    "4. Use natural contemporary standard Estonian:",
+    "- prefer idiomatic Estonian expressions;",
+    "- use natural Estonian word order;",
+    "- avoid English calques, loan translations, and English-style phrasing;",
+    "- avoid unnecessary foreign words when a normal Estonian equivalent exists;",
+    "- avoid excessive passive voice, noun-heavy constructions, and repeated pronouns;",
+    "- combine or divide sentences when this improves naturalness.",
+    "",
+    "5. Write names, places, organizations, fictional terms, and established terminology in the forms normally used in Estonian. Do not Estonianize personal names unless an established Estonian form exists.",
+    "",
+    "6. Keep the description engaging but factual. Use polished promotional language without exaggeration, cliches, spoilers, reviews, or unsupported claims.",
+    "",
+    "7. Match the source description's approximate length unless another target length is supplied.",
+    "",
+    "8. Maintain the source tense consistently. For plot summaries, prefer the natural Estonian present tense unless the context clearly requires another tense.",
+    "",
+    "9. Before producing the final answer, silently check:",
+    "- Does this sound originally written in Estonian?",
+    "- Is any wording based too closely on English?",
+    "- Can any phrase be replaced with a more idiomatic Estonian expression?",
+    "- Were all facts preserved?",
+    "- If the movie title appears, did I use the supplied Estonian title exactly?",
+    "",
+    "Return only the finished Estonian movie description. Do not include explanations, headings, quotation marks, notes, or alternative versions.",
+    "",
+    "Work internally in two stages:",
+    "",
+    "Stage 1: Create an accurate Estonian adaptation that preserves every relevant fact.",
+    "",
+    "Stage 2: Edit it as a native Estonian film copywriter. Remove literal translations, English word order, unnatural collocations, repetition, and bureaucratic wording.",
+    "",
+    "Output only the final edited version.",
+  ].join("\n");
+}
+
+function translationUserPrompt({
+  description,
+  originalTitle,
+  title,
+}: {
+  description: string;
+  originalTitle?: string | null;
+  title?: string | null;
+}) {
+  const estonianTitle = cleanTitle(title) || cleanTitle(originalTitle) || "";
+  const originalTitleValue = cleanTitle(originalTitle);
+
+  return [
+    `Estonian movie title:\n${estonianTitle}`,
+    originalTitleValue && originalTitleValue !== estonianTitle
+      ? `Original English movie title from the source. If this title appears in the description, replace it with the Estonian movie title above:\n${originalTitleValue}`
+      : null,
+    `English description:\n${description}`,
+    "Target length:\nMatch the source description's approximate length.",
+    "Platform or style:\nEstonian cinema schedule app.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+async function translateDescriptionToEstonian(
+  value: DescriptionValue | null,
+  titleContext: { originalTitle?: string | null; title?: string | null } = {},
+) {
+  if (!shouldTranslateDescription(value)) {
+    return value;
+  }
+
+  const description = translationSourceDescription(value);
+
+  if (!description) {
+    return value;
+  }
+
+  try {
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        input: [
+          {
+            role: "system",
+            content: translationSystemPrompt(),
+          },
+          {
+            role: "user",
+            content: translationUserPrompt({
+              description,
+              originalTitle: titleContext.originalTitle,
+              title: titleContext.title,
+            }),
+          },
+        ],
+        max_output_tokens: 1000,
+        model: openAiTranslationModel,
+        store: false,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+
+      throw new Error(`OpenAI translation failed with ${response.status}: ${errorText.slice(0, 300)}`);
+    }
+
+    const json = await response.json();
+    const translatedDescription = responseOutputText(json).trim();
+
+    return translatedDescription ? translatedDescriptionValue(value!, translatedDescription) : failedTranslationValue(value);
+  } catch (error) {
+    console.warn(`Movie description translation failed: ${error.message}`);
+    return failedTranslationValue(value);
+  }
+}
+
+function pendingTranslationValue(value: DescriptionValue | null): DescriptionValue | null {
+  return shouldTranslateDescription(value)
+    ? {
+        ...value!,
+        description: value!.originalDescription ?? value!.description,
+        originalDescription: value!.originalDescription ?? value!.description,
+        originalSource: value!.originalSource ?? value!.source,
+        source: value!.originalSource ?? value!.source,
+        translationStatus: "pending",
+      }
+    : value;
 }
 
 function metadataTitle(showing) {
@@ -999,7 +1254,7 @@ function descriptionCacheKeys({ title, originalTitle, imdbId, imdbUrl: url }) {
     .map(cacheKey);
 }
 
-export async function getMovieDescription({ title, originalTitle, imdbId, imdbUrl: url }) {
+export async function getMovieDescription({ title, originalTitle, imdbId, imdbUrl: url, translate = "sync" }) {
   await loadDescriptionCache();
 
   const keys = [...new Set(descriptionCacheKeys({ title, originalTitle, imdbId, imdbUrl: url }))];
@@ -1007,9 +1262,69 @@ export async function getMovieDescription({ title, originalTitle, imdbId, imdbUr
   const lookupId = imdbId ?? imdbIdFromUrl(url) ?? imdbLookupId(originalTitle) ?? imdbLookupId(title);
   const idKey = lookupId ? cacheKey(lookupId) : null;
   const cachedIdValue = idKey ? descriptionCache.get(idKey) : null;
+  const translationKey = keys[0] ?? cacheKey(lookupId ?? cleanTitle(originalTitle) ?? cleanTitle(title) ?? "unknown");
+
+  async function translateAndCache(sourceValue: DescriptionValue | null) {
+    if (!shouldTranslateDescription(sourceValue)) {
+      return sourceValue;
+    }
+
+    const existingPromise = descriptionTranslationPromises.get(translationKey);
+
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const translationPromise = translateDescriptionToEstonian(sourceValue, { originalTitle, title })
+      .then(async (translatedValue) => {
+        if (translatedValue !== sourceValue && translatedValue?.translationStatus !== "failed") {
+          const translatedEntry = {
+            value: translatedValue,
+            expiresAt: descriptionCacheTtlMs,
+            updatedAt: Date.now(),
+          };
+
+          keys.forEach((key) => {
+            descriptionCache.set(key, translatedEntry);
+          });
+          await saveDescriptionCache();
+        }
+
+        return translatedValue;
+      })
+      .finally(() => {
+        descriptionTranslationPromises.delete(translationKey);
+      });
+
+    descriptionTranslationPromises.set(translationKey, translationPromise);
+
+    return translationPromise;
+  }
+
+  async function returnAndBackfillTranslation(entry: DescriptionCacheEntry) {
+    entry.value = normalizeDescriptionValue(entry.value);
+
+    if (!shouldTranslateDescription(entry.value)) {
+      return entry.value;
+    }
+
+    if (translate === "background") {
+      translateAndCache(entry.value).catch(() => {});
+
+      return pendingTranslationValue(entry.value);
+    }
+
+    const translatedValue = await translateAndCache(entry.value);
+
+    if (translatedValue !== entry.value) {
+      return translatedValue;
+    }
+
+    return translatedValue;
+  }
 
   if (cachedIdValue?.value && cachedIdValue.expiresAt > now) {
-    return cachedIdValue.value;
+    return returnAndBackfillTranslation(cachedIdValue);
   }
 
   if (cachedIdValue && cachedIdValue.expiresAt > now && cachedIdValue.value === null) {
@@ -1021,7 +1336,7 @@ export async function getMovieDescription({ title, originalTitle, imdbId, imdbUr
     .find((entry) => entry?.value && entry.expiresAt > now);
 
   if (cachedValue) {
-    return cachedValue.value;
+    return returnAndBackfillTranslation(cachedValue);
   }
 
   const cachedNull = lookupId ? null : keys
@@ -1044,9 +1359,10 @@ export async function getMovieDescription({ title, originalTitle, imdbId, imdbUr
     console.warn(`Movie description lookup failed for "${lookupTitle || lookupId}": ${error.message}`);
   }
 
+  const translatedValue = translate === "background" ? pendingTranslationValue(value) : await translateAndCache(value);
   const entry = {
-    value,
-    expiresAt: now + descriptionCacheTtlMs,
+    value: translate === "background" ? value : translatedValue,
+    expiresAt: descriptionCacheTtlMs,
     updatedAt: now,
   };
 
@@ -1055,7 +1371,11 @@ export async function getMovieDescription({ title, originalTitle, imdbId, imdbUr
   });
   await saveDescriptionCache();
 
-  return value;
+  if (translate === "background" && shouldTranslateDescription(value)) {
+    translateAndCache(value).catch(() => {});
+  }
+
+  return translatedValue;
 }
 
 async function mapWithConcurrency(items, concurrency, mapper) {

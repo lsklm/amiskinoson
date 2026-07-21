@@ -1036,29 +1036,97 @@ function App() {
     let cancelled = false
     const movie = group.movie
 
+    function setDescriptionResult(result) {
+      setMovieDescriptions((current) => {
+        const next = new Map(current)
+
+        next.set(group.key, {
+          description: result.description ?? null,
+          source: result.source ?? null,
+          translationStatus: result.translationStatus ?? null,
+          version: descriptionLookupVersion,
+        })
+
+        return next
+      })
+    }
+
+    function pollTranslatedDescription(attempt = 1) {
+      if (cancelled) {
+        return
+      }
+
+      if (attempt > 8) {
+        setMovieDescriptions((current) => {
+          const next = new Map(current)
+          const currentDescription = next.get(group.key)
+
+          if (currentDescription?.translationStatus === 'pending') {
+            next.set(group.key, {
+              ...currentDescription,
+              translationStatus: 'failed',
+            })
+          }
+
+          return next
+        })
+        return
+      }
+
+      window.setTimeout(() => {
+        if (cancelled) {
+          return
+        }
+
+        getMovieDescription({
+          title: movie.title,
+          originalTitle: movie.originalTitle,
+          imdbId: movie.imdbId,
+          imdbUrl: movie.imdbUrl,
+          translate: 'sync',
+        })
+          .then((result) => {
+            if (cancelled) {
+              return
+            }
+
+            if (result.translationStatus === 'failed' && attempt < 4) {
+              pollTranslatedDescription(attempt + 1)
+              return
+            }
+
+            setDescriptionResult(result)
+
+            if (result.translationStatus === 'pending') {
+              pollTranslatedDescription(attempt + 1)
+            }
+          })
+          .catch(() => {
+            if (!cancelled) {
+              pollTranslatedDescription(attempt + 1)
+            }
+          })
+      }, 2000)
+    }
+
     setLoadingDescriptionKey(group.key)
     getMovieDescription({
       title: movie.title,
       originalTitle: movie.originalTitle,
       imdbId: movie.imdbId,
       imdbUrl: movie.imdbUrl,
+      translate: 'background',
     })
       .then((result) => {
         if (cancelled) {
           return
         }
 
-        setMovieDescriptions((current) => {
-          const next = new Map(current)
+        setDescriptionResult(result)
 
-          next.set(group.key, {
-            description: result.description ?? null,
-            source: result.source ?? null,
-            version: descriptionLookupVersion,
-          })
-
-          return next
-        })
+        if (result.translationStatus === 'pending') {
+          pollTranslatedDescription()
+        }
       })
       .catch(() => {
         if (cancelled) {
@@ -1086,7 +1154,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [groupedMovies, movieDescriptions, viewMode])
+  }, [groupedMovies, viewMode])
 
   function toggleMovieGroup(key) {
     setExpandedMovieKeys((current) => {
@@ -1359,6 +1427,7 @@ function App() {
                       imageFetchPriority={index === 0 ? 'high' : 'auto'}
                       imageLoading={index === 0 ? 'eager' : 'lazy'}
                       isDescriptionLoading={shouldShowDescription && loadingDescriptionKey === group.key}
+                      translationStatus={movieDescription?.translationStatus}
                       isExpanded={isExpanded}
                       key={group.key}
                       onAgeRating={setAgeRating}
@@ -1409,7 +1478,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.4.7 ©{' '}
+                A mis kinos on? v1.5.0 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"

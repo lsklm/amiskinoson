@@ -47,13 +47,15 @@ interface MovieDescriptionParams {
   originalTitle?: string | null
   imdbId?: string | null
   imdbUrl?: string | null
+  translate?: 'background' | 'sync'
 }
 
-export async function getMovieDescription({ title, originalTitle, imdbId, imdbUrl }: MovieDescriptionParams) {
+export async function getMovieDescription({ title, originalTitle, imdbId, imdbUrl, translate }: MovieDescriptionParams) {
   return getJson('/api/movie-description', {
     title: title ?? undefined,
     originalTitle: originalTitle ?? undefined,
     imdbId: imdbId ?? undefined,
     imdbUrl: imdbUrl ?? undefined,
+    translate,
   })
 }
