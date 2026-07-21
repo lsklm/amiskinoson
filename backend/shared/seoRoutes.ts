@@ -116,16 +116,84 @@ export function uniqueCities() {
   );
 }
 
-export function seoScope(city: string | null, cinema: string | null) {
+const cityGenitives = new Map([
+  ["Haapsalu", "Haapsalu"],
+  ["Jõhvi", "Jõhvi"],
+  ["Kärdla", "Kärdla"],
+  ["Keila", "Keila"],
+  ["Kuressaare", "Kuressaare"],
+  ["Narva", "Narva"],
+  ["Pärnu", "Pärnu"],
+  ["Rakvere", "Rakvere"],
+  ["Tallinn", "Tallinna"],
+  ["Tartu", "Tartu"],
+  ["Tõrva", "Tõrva"],
+  ["Viimsi", "Viimsi"],
+  ["Viljandi", "Viljandi"],
+  ["Võru", "Võru"],
+]);
+
+const cityInessives = new Map([
+  ["Haapsalu", "Haapsalus"],
+  ["Jõhvi", "Jõhvis"],
+  ["Kärdla", "Kärdlas"],
+  ["Keila", "Keilas"],
+  ["Kuressaare", "Kuressaares"],
+  ["Narva", "Narvas"],
+  ["Pärnu", "Pärnus"],
+  ["Rakvere", "Rakveres"],
+  ["Tallinn", "Tallinnas"],
+  ["Tartu", "Tartus"],
+  ["Tõrva", "Tõrvas"],
+  ["Viimsi", "Viimsis"],
+  ["Viljandi", "Viljandis"],
+  ["Võru", "Võrus"],
+]);
+
+function cityGenitive(city: string) {
+  return cityGenitives.get(city) ?? city;
+}
+
+function cityInessive(city: string) {
+  return cityInessives.get(city) ?? city;
+}
+
+function showingsTitlePrefix(city: string | null, cinema: string | null, dateLabel: string) {
+  const capitalizedDateLabel = `${dateLabel[0].toLocaleUpperCase("et-EE")}${dateLabel.slice(1)}`;
+
   if (cinema && cinema !== "all") {
-    return cinema;
+    return `${capitalizedDateLabel} kinokava ${cinema}`;
   }
 
-  if (city === "all") {
-    return "Eestis";
+  if (!city || city === "all") {
+    return `${capitalizedDateLabel} kinokava Eestis`;
   }
 
-  return city ?? "Eestis";
+  return `${cityGenitive(city)} ${dateLabel} kinokava`;
+}
+
+function moviesTitlePrefix(city: string | null, cinema: string | null) {
+  if (cinema && cinema !== "all") {
+    return `Filmid ${cinema}`;
+  }
+
+  if (!city || city === "all") {
+    return "Filmid Eestis";
+  }
+
+  return `Filmid ${cityInessive(city)}`;
+}
+
+function showingsDescriptionLead(city: string | null, cinema: string | null, pluralDateLabel: string) {
+  if (cinema && cinema !== "all") {
+    return `${cinema} ${pluralDateLabel} kinoseansid`;
+  }
+
+  if (!city || city === "all") {
+    return `Eesti kinode ${pluralDateLabel} kinoseansid`;
+  }
+
+  return `${cityGenitive(city)} ${pluralDateLabel} kinoseansid`;
 }
 
 export function buildSeoMeta({
@@ -148,25 +216,22 @@ export function buildSeoMeta({
   const trimmedSearch = search.trim();
   const dateLabel = selectedDate === "tomorrow" ? "homne" : "tänane";
   const pluralDateLabel = selectedDate === "tomorrow" ? "homsed" : "tänased";
-  const scope = seoScope(city, cinema);
   const countLabel =
     filteredShowingCount === undefined
       ? null
       : viewMode === "movies"
         ? `${movieCount ?? 0} filmi ja ${filteredShowingCount} seanssi`
         : `${filteredShowingCount} seanssi`;
-  const titlePrefix =
-    viewMode === "movies"
-      ? `Filmid ${scope}`
-      : `${dateLabel[0].toLocaleUpperCase("et-EE")}${dateLabel.slice(1)} kinokava ${scope}`;
+  const titlePrefix = viewMode === "movies" ? moviesTitlePrefix(city, cinema) : showingsTitlePrefix(city, cinema, dateLabel);
+  const descriptionLead = showingsDescriptionLead(city, cinema, pluralDateLabel);
   const title = `${titlePrefix}${trimmedSearch ? ` - ${trimmedSearch}` : ""} | ${siteName}`;
   const description = trimmedSearch
     ? countLabel
       ? `Otsingu "${trimmedSearch}" tulemused: ${countLabel}. Filtreeri Eesti kinode ${pluralDateLabel === "tänased" ? "tänaseid" : "homseid"} seansse linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`
       : `Otsingu "${trimmedSearch}" tulemused Eesti kinode ${pluralDateLabel === "tänased" ? "tänaste" : "homsete"} seansside hulgas. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`
     : countLabel
-      ? `${scope} ${pluralDateLabel} kinoseansid ühes otsitavas vaates: ${countLabel}. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`
-      : `${scope} ${pluralDateLabel} kinoseansid ühes otsitavas vaates. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`;
+      ? `${descriptionLead} ühes otsitavas vaates: ${countLabel}. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`
+      : `${descriptionLead} ühes otsitavas vaates. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`;
 
   return {
     description: description || defaultDescription,

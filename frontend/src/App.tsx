@@ -899,18 +899,41 @@ function App() {
   }, [ageRating, cinema, city, exactMovieKey, imdbRating, language, search, selectedDate, viewMode])
 
   useEffect(() => {
+    const useHomepageSeo =
+      shouldUseLocationCityRef.current &&
+      selectedDate === 'today' &&
+      viewMode === 'showings' &&
+      !search.trim() &&
+      city === defaultCity &&
+      cinema === 'all' &&
+      language === 'all' &&
+      ageRating === 'all' &&
+      imdbRating === 'all'
+
     applyPageSeo(
       buildPageSeo({
-        city,
+        city: useHomepageSeo ? 'all' : city,
         cinema,
-        filteredShowingCount: filteredShowings.length,
+        filteredShowingCount: isLoading ? undefined : filteredShowings.length,
         movieCount: groupedMovies.length,
         search,
         selectedDate,
         viewMode,
       }),
     )
-  }, [cinema, city, filteredShowings.length, groupedMovies.length, search, selectedDate, viewMode])
+  }, [
+    ageRating,
+    cinema,
+    city,
+    filteredShowings.length,
+    groupedMovies.length,
+    imdbRating,
+    isLoading,
+    language,
+    search,
+    selectedDate,
+    viewMode,
+  ])
 
   const preferredMovieMetadata = useMemo(() => {
     const metadata = new Map()
@@ -1322,7 +1345,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.4.5 ©{' '}
+                A mis kinos on? v1.4.6 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"

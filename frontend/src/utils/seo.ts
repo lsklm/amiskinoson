@@ -37,7 +37,7 @@ export function buildPageSeo({
 }: {
   city: string
   cinema: string
-  filteredShowingCount: number
+  filteredShowingCount?: number
   movieCount: number
   search: string
   selectedDate: 'today' | 'tomorrow'

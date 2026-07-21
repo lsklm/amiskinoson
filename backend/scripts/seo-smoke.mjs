@@ -72,8 +72,8 @@ async function assertPage(path, checks) {
 
 async function main() {
   await assertPage('/', {
-    titleIncludes: 'Tänane kinokava Tallinn',
-    descriptionIncludes: 'Tallinn tänased kinoseansid',
+    titleIncludes: 'Tänane kinokava Eestis',
+    descriptionIncludes: 'Eesti kinode tänased kinoseansid',
     canonical: 'https://amiskinoson.ee/',
     robots: 'index,follow',
     includes: [
@@ -91,6 +91,13 @@ async function main() {
     robots: 'index,follow',
   })
 
+  await assertPage('/seansid/tallinn', {
+    titleIncludes: 'Tallinna tänane kinokava',
+    descriptionIncludes: 'Tallinna tänased kinoseansid',
+    canonical: 'https://amiskinoson.ee/seansid/tallinn',
+    robots: 'index,follow',
+  })
+
   await assertPage('/seansid/tallinn/apollo-kino-plaza?otsi=Vaiana&keel=eesti', {
     titleIncludes: 'Tänane kinokava Apollo Kino Plaza - Vaiana',
     descriptionIncludes: 'Otsingu &quot;Vaiana&quot; tulemused Eesti kinode tänaste seansside hulgas',
@@ -100,7 +107,7 @@ async function main() {
   })
 
   await assertPage('/filmid/tartu', {
-    titleIncludes: 'Filmid Tartu',
+    titleIncludes: 'Filmid Tartus',
     canonical: 'https://amiskinoson.ee/filmid/tartu',
   })
 

@@ -123,7 +123,7 @@ function buildSeo(req) {
   const segments = requestPathSegments(req);
   const selectedDate = pathIncludesTomorrow(segments) || req.query.date === "tomorrow" ? "tomorrow" : "today";
   const viewMode = viewModeFromPathSegments(segments) ?? "showings";
-  const city = cityFromPathSegments(segments) ?? "Tallinn";
+  const city = cityFromPathSegments(segments) ?? (segments.length === 0 ? "all" : "Tallinn");
   const cinema = cinemaFromPathSegments(segments) ?? req.query.cinema?.toString() ?? "all";
   const search = (req.query.otsi?.toString() ?? req.query.q?.toString() ?? "").trim();
   const canonicalUrl = new URL(req.path, siteOrigin);
