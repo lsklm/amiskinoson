@@ -183,9 +183,50 @@ function cleanTitle(value) {
 }
 
 function hasEstonianSignals(value: string) {
-  const normalized = ` ${value.toLocaleLowerCase("et-EE")} `;
+  const words = value.toLocaleLowerCase("et-EE").match(/\p{L}+/gu) ?? [];
+  const estonianMarkers = new Set([
+    "eesti",
+    "elu",
+    "filmi",
+    "ja",
+    "kes",
+    "kui",
+    "kus",
+    "maal",
+    "mis",
+    "ning",
+    "oma",
+    "see",
+    "tema",
+    "või",
+    "ühes",
+  ]);
+  const englishMarkers = new Set([
+    "and",
+    "at",
+    "by",
+    "creates",
+    "film",
+    "from",
+    "her",
+    "his",
+    "in",
+    "into",
+    "life",
+    "of",
+    "the",
+    "their",
+    "through",
+    "to",
+    "where",
+    "with",
+  ]);
+  const estonianScore =
+    words.filter((word) => estonianMarkers.has(word)).length +
+    (/[õäöüšž]/i.test(value) ? 1 : 0);
+  const englishScore = words.filter((word) => englishMarkers.has(word)).length;
 
-  return /[õäöüšž]/i.test(value) || /\b(ning|või|kui|kes|mis|kus|see|ühes|tema|filmi)\b/.test(normalized);
+  return estonianScore >= 2 && estonianScore >= englishScore;
 }
 
 function shouldTranslateDescription(value: DescriptionValue | null) {
