@@ -14,6 +14,7 @@ import {
   Grid,
   Heading,
   IconButton,
+  Image,
   Link,
   Portal,
   Skeleton,
@@ -1189,39 +1190,59 @@ function App() {
   }
 
   return (
-    <Box as="main" bg="#f5fbf8" color="gray.900" minH="100vh" py={{ base: 5, md: 8 }}>
+    <Box as="main" bg="#f5fbf8" color="gray.900" minH="100vh" py={{ base: 3, md: 5 }}>
       <ScrapeProgressBar progress={scrapeProgress === undefined ? data?.scrapeProgress : scrapeProgress} />
       <Box maxW="1180px" mx="auto" px={{ base: 2.5, md: 4 }}>
         <Box
-          alignItems="center"
+          alignItems={{ base: 'stretch', md: 'center' }}
           display="flex"
-          flexDirection="row"
-          gap="5"
+          flexDirection={{ base: 'column', md: 'row' }}
+          gap={{ base: 3, md: 5 }}
           justifyContent="space-between"
-          pb="6"
+          pb={{ base: 3, md: 4 }}
         >
-          <Box minW="0">
-            <Text
-              color="#087553"
-              fontSize="xs"
-              fontWeight="800"
-              letterSpacing="0.08em"
-              mb="1"
-              textTransform="uppercase"
+          <Box alignItems="center" display="flex" gap={{ base: 3, md: 4 }} minW="0">
+            <Link
+              aria-label="A mis kinos on?"
+              flex="0 0 auto"
+              href="/"
+              textDecoration="none"
+              _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '3px' }}
+              _hover={{ textDecoration: 'none' }}
             >
-              {selectedDate === 'tomorrow' ? 'Homne kinokava' : 'Tänane kinokava'}
-            </Text>
-            <Heading as="h1" fontSize={{ base: '34px', md: '42px' }} lineHeight="1.05">
-              <Link
-                color="inherit"
-                href="/"
-                textDecoration="none"
-                _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '3px' }}
-                _hover={{ color: 'inherit', textDecoration: 'none' }}
+              <Image
+                alt=""
+                display="block"
+                h={{ base: '96px', md: '116px' }}
+                maxW={{ base: '130px', md: '156px' }}
+                objectFit="contain"
+                src="/amiskinoson_logo.png"
+                w="auto"
+              />
+            </Link>
+            <Box minW="0">
+              <Text
+                color="#087553"
+                fontSize="xs"
+                fontWeight="800"
+                letterSpacing="0.08em"
+                mb="1"
+                textTransform="uppercase"
               >
-                A mis kinos on?
-              </Link>
+                {selectedDate === 'tomorrow' ? 'Homne kinokava' : 'Tänane kinokava'}
+              </Text>
+              <Heading as="h1" fontSize={{ base: '34px', md: '42px' }} lineHeight="1.05">
+                <Link
+                  color="inherit"
+                  href="/"
+                  textDecoration="none"
+                  _focusVisible={{ outline: '3px solid', outlineColor: '#0d9488', outlineOffset: '3px' }}
+                  _hover={{ color: 'inherit', textDecoration: 'none' }}
+                >
+                  A mis kinos on?
+                </Link>
             </Heading>
+            </Box>
           </Box>
           <Box
             alignItems="center"
