@@ -47,6 +47,8 @@ const currentFilePath = fileURLToPath(import.meta.url);
 const currentDirectory = path.dirname(currentFilePath);
 const frontendDistDirectory = path.resolve(currentDirectory, "../../frontend/dist");
 const frontendIndexPath = path.join(frontendDistDirectory, "index.html");
+const canonicalHost = new URL(siteOrigin).host;
+const wwwHost = `www.${canonicalHost}`;
 
 interface SchedulePayload {
   showings: any[];
@@ -72,6 +74,17 @@ interface ScrapeProgress {
 }
 
 const scrapeProgressByKey = new Map<string, ScrapeProgress>();
+
+app.use((req, res, next) => {
+  const requestHost = req.hostname.toLocaleLowerCase("en-US");
+
+  if (requestHost === wwwHost) {
+    res.redirect(301, `${siteOrigin}${req.originalUrl}`);
+    return;
+  }
+
+  next();
+});
 
 function dateKeyInTallinn(value = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {

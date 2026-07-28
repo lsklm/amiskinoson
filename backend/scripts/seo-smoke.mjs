@@ -1,3 +1,6 @@
+import http from 'node:http'
+import https from 'node:https'
+
 const baseUrl = process.env.SEO_SMOKE_BASE_URL ?? 'http://127.0.0.1:3000'
 
 function assert(condition, message) {
@@ -12,6 +15,38 @@ async function getText(path) {
   assert(response.ok, `${path} returned ${response.status}`)
 
   return response.text()
+}
+
+async function assertRedirect(path, checks) {
+  const url = new URL(path, baseUrl)
+  const client = url.protocol === 'https:' ? https : http
+  const response = await new Promise((resolve, reject) => {
+    const request = client.request(
+      url,
+      {
+        headers: checks.headers,
+        method: 'GET',
+      },
+      (incomingMessage) => {
+        incomingMessage.resume()
+        incomingMessage.on('end', () => resolve(incomingMessage))
+      },
+    )
+
+    request.on('error', reject)
+    request.end()
+  })
+
+  assert(
+    response.statusCode === checks.status,
+    `${path} redirect status mismatch. Expected: ${checks.status}. Got: ${response.statusCode}`,
+  )
+  const location = Array.isArray(response.headers.location) ? response.headers.location[0] : response.headers.location
+
+  assert(
+    location === checks.location,
+    `${path} redirect location mismatch. Expected: ${checks.location}. Got: ${location}`,
+  )
 }
 
 function tagContent(html, selector) {
@@ -71,6 +106,12 @@ async function assertPage(path, checks) {
 }
 
 async function main() {
+  await assertRedirect('/seansid/tallinn?otsi=Vaiana', {
+    headers: { host: 'www.amiskinoson.ee' },
+    location: 'https://amiskinoson.ee/seansid/tallinn?otsi=Vaiana',
+    status: 301,
+  })
+
   await assertPage('/', {
     titleIncludes: 'Tänane kinokava Eestis',
     descriptionIncludes: 'Eesti kinode tänased kinoseansid',
