@@ -69,6 +69,8 @@ const initialMobileVisibleCount = 8
 const progressPollingDelayMs = 5000
 const visibleCountIncrement = 48
 const locationCitySessionKey = 'amiskinoson:location-city-attempted:v1'
+const analyticsConsentStorageKey = 'amiskinoson:analytics-consent:v1'
+const googleAnalyticsId = 'G-ZT4ZCGFFG3'
 const cityCoordinates = [
   { city: 'Haapsalu', latitude: 58.9431, longitude: 23.5414 },
   { city: 'Jõhvi', latitude: 59.3592, longitude: 27.4211 },
@@ -131,6 +133,116 @@ function setLocationDebug(value) {
     history,
     ...value,
   }
+}
+
+function readAnalyticsConsent() {
+  try {
+    const storedConsent = localStorage.getItem(analyticsConsentStorageKey)
+
+    return storedConsent === 'accepted' || storedConsent === 'declined' ? storedConsent : null
+  } catch {
+    return null
+  }
+}
+
+function saveAnalyticsConsent(value) {
+  try {
+    localStorage.setItem(analyticsConsentStorageKey, value)
+  } catch {
+    // Consent still applies for this page view if localStorage is unavailable.
+  }
+}
+
+function updateGoogleAnalyticsConsent(value) {
+  const gtag = window.gtag
+
+  if (typeof gtag !== 'function') {
+    return
+  }
+
+  if (value === 'accepted') {
+    gtag('consent', 'update', {
+      analytics_storage: 'granted',
+    })
+    gtag('config', googleAnalyticsId)
+    return
+  }
+
+  gtag('consent', 'update', {
+    analytics_storage: 'denied',
+  })
+}
+
+function AnalyticsConsentBanner() {
+  const [consent, setConsent] = useState(() => readAnalyticsConsent())
+
+  useEffect(() => {
+    if (consent) {
+      updateGoogleAnalyticsConsent(consent)
+    }
+  }, [consent])
+
+  function chooseConsent(value) {
+    saveAnalyticsConsent(value)
+    setConsent(value)
+  }
+
+  if (consent) {
+    return null
+  }
+
+  return (
+    <Box
+      bg="white"
+      borderColor="gray.200"
+      borderRadius={{ base: '0', md: '12px' }}
+      borderWidth="1px"
+      bottom={{ base: 0, md: 4 }}
+      boxShadow="0 18px 50px rgba(15, 23, 42, 0.18)"
+      left={{ base: 0, md: 4 }}
+      maxW={{ base: 'none', md: '560px' }}
+      p={{ base: 4, md: 5 }}
+      position="fixed"
+      right={{ base: 0, md: 'auto' }}
+      zIndex="2100"
+    >
+      <Text color="gray.900" fontSize="md" fontWeight="900">
+        Küpsiste nõusolek
+      </Text>
+      <Text color="gray.700" fontSize="sm" lineHeight="1.55" mt="2">
+        Kasutame Google Analyticsit, et mõista lehe kasutust ja parandada kinokava kogemust.
+        Analytics käivitub ainult sinu nõusolekul.
+      </Text>
+      <Box display="flex" flexDirection={{ base: 'column', sm: 'row' }} gap="2.5" justifyContent="flex-end" mt="4">
+        <Button
+          bg="white"
+          borderColor="gray.300"
+          borderRadius="12px"
+          borderWidth="1px"
+          color="gray.800"
+          fontWeight="800"
+          onClick={() => chooseConsent('declined')}
+          variant="ghost"
+          _hover={{ bg: '#f5fbf8' }}
+        >
+          Keeldun
+        </Button>
+        <Button
+          bg="#087553"
+          borderColor="#087553"
+          borderRadius="12px"
+          borderWidth="1px"
+          color="white"
+          fontWeight="800"
+          onClick={() => chooseConsent('accepted')}
+          variant="ghost"
+          _hover={{ bg: '#064e3b' }}
+        >
+          Nõustun
+        </Button>
+      </Box>
+    </Box>
+  )
 }
 
 function InfoIcon() {
@@ -1871,6 +1983,7 @@ function App() {
       </DialogRoot>
 
       <ImageLightbox image={selectedImage} onClose={() => setSelectedImage(null)} />
+      <AnalyticsConsentBanner />
     </Box>
   )
 }
