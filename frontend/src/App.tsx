@@ -1334,16 +1334,17 @@ function App() {
             </Link>
             <Box minW="0">
               <Text
+                as="h1"
                 color="#087553"
-                fontSize="xs"
+                fontSize="sm"
                 fontWeight="800"
                 letterSpacing="0.08em"
                 mb="1"
                 textTransform="uppercase"
               >
-                {selectedDate === 'tomorrow' ? 'Homne kinokava' : 'Tänane kinokava'}
+                {buildPageSeo({ city, cinema, selectedDate, viewMode, search: '', movieCount: 0 }).heading}
               </Text>
-              <Heading as="h1" fontSize={{ base: '34px', md: '42px' }} lineHeight="1.05">
+              <Heading as="p" fontSize={{ base: '34px', md: '42px' }} lineHeight="1.05">
                 <Link
                   color="inherit"
                   href="/"
@@ -1613,7 +1614,7 @@ function App() {
           >
             <Box>
               <Text>
-                A mis kinos on? v1.5.0 ©{' '}
+                A mis kinos on? v1.6.0 ©{' '}
                 <Link
                   color="inherit"
                   href="https://www.kuvaja.ee"

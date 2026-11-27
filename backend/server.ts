@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import { renderSeoShowings } from "./services/seoShowings.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,6 +166,8 @@ function buildSeo(req) {
   canonicalUrl.hash = "";
 
   return {
+    city, cinema, selectedDate, viewMode,
+    heading: seo.heading,
     canonicalUrl: canonicalUrl.toString(),
     description: seo.description,
     imageUrl: ogImageUrl,
@@ -187,7 +190,7 @@ function htmlLink(href, label) {
   return `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
 }
 
-function buildSeoFallbackHtml(seo) {
+function buildSeoFallbackHtml(seo, screeningsHtml = "") {
   const cityLinks = uniqueCities()
     .map((city) => htmlLink(cityPath(city, "today", "showings"), city === "all" ? "Kõik linnad" : city))
     .join(" ");
@@ -197,17 +200,20 @@ function buildSeoFallbackHtml(seo) {
     .join(" ");
 
   return [
-    '<noscript id="seo-content">',
+    '<main id="seo-content" style="max-width:72rem;margin:auto;padding:24px;font-family:system-ui;line-height:1.6">',
     '<section aria-label="A mis kinos on? info">',
-    "<h1>A mis kinos on?</h1>",
+    `<h1>${escapeHtml(seo.heading)}</h1>`,
     `<p>${escapeHtml(seo.description)}</p>`,
     "<nav aria-label=\"Kinokava lingid\">",
-    `<p><strong>Päevad:</strong> ${htmlLink(cityPath("all", "today", "showings"), "Täna")} ${htmlLink(cityPath("all", "tomorrow", "showings"), "Homme")}</p>`,
+    `<p><strong>Päevad:</strong> ${htmlLink(cityPath(seo.city, "today", seo.viewMode, seo.cinema), "Täna")} ${htmlLink(cityPath(seo.city, "tomorrow", seo.viewMode, seo.cinema), "Homme")}</p>`,
+    "</nav>",
+    screeningsHtml,
+    "<nav aria-label=\"Linnad ja kinod\">",
     `<p><strong>Linnad:</strong> ${cityLinks}</p>`,
     `<p><strong>Kinod:</strong> ${cinemaLinks}</p>`,
     "</nav>",
     "</section>",
-    "</noscript>",
+    "</main>",
   ].join("");
 }
 
@@ -235,7 +241,7 @@ function buildSitemapXml() {
   ].join("\n");
 }
 
-function injectSeo(html, seo) {
+function injectSeo(html, seo, screeningsHtml = "") {
   return html
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(seo.title)}</title>`)
     .replace(
@@ -275,7 +281,8 @@ function injectSeo(html, seo) {
       /<meta\s+name="twitter:image"[\s\S]*?\/>/,
       `<meta name="twitter:image" content="${escapeHtml(seo.imageUrl)}" />`,
     )
-    .replace('<div id="seo-fallback"></div>', buildSeoFallbackHtml(seo));
+    .replace('<div id="seo-fallback"></div>', "")
+    .replace('<div id="root"></div>', () => `<div id="root">${buildSeoFallbackHtml(seo, screeningsHtml)}</div>`);
 }
 
 function apolloDateFromKey(dateKey) {
@@ -532,6 +539,38 @@ async function bestHistoricalApolloShowings(dateKey, requestedDate, currentShowi
   return historicalApollo ?? currentShowings;
 }
 
+// Share cold loads between HTML requests and the API without blocking HTML on scrapers.
+const pendingSchedules = new Map<string, ReturnType<typeof fetchSchedule>>();
+function fetchSchedule(dateKey, requestedDate, refresh) {
+  const key = `showings:v34:all:${dateKey}`;
+  return getCached<SchedulePayload | any[]>(key, scheduleTtlMs,
+    () => loadSchedulePayload(dateKey, requestedDate, refresh, key),
+    { refresh, staleOnError: true, staleWhileRevalidate: true });
+}
+function getSchedule(dateKey, requestedDate, refresh = false) {
+  if (refresh) return fetchSchedule(dateKey, requestedDate, true);
+  if (!pendingSchedules.has(dateKey)) {
+    const pending = fetchSchedule(dateKey, requestedDate, false)
+      .finally(() => pendingSchedules.delete(dateKey));
+    pendingSchedules.set(dateKey, pending);
+  }
+  return pendingSchedules.get(dateKey)!;
+}
+
+async function initialScreeningsHtml(seo) {
+  // Query filters belong to the interactive view; do not render unfiltered results for them.
+  if (seo.robots !== "index,follow") return "";
+  const dateKey = selectedDateKey(seo.selectedDate);
+  const entry = (await getCacheEntries()).find(([key]) => key === `showings:v34:all:${dateKey}`)?.[1];
+  void getSchedule(dateKey, seo.selectedDate).catch((error) => console.warn("HTML schedule refresh failed", error.message));
+  if (!entry) return "<p>Kinokava laaditakse. Seansside nägemiseks laadi leht hetke pärast uuesti.</p>";
+  const value = entry.value as SchedulePayload | any[];
+  return renderSeoShowings((Array.isArray(value) ? value : value.showings).map(ensureShowingCity), {
+    city: seo.city, cinema: seo.cinema, dateKey,
+    minimumDateTime: seo.selectedDate === "today" ? dateTimeKeyInTallinn() : `${dateKey}T00:00:00`,
+  });
+}
+
 app.use(cors());
 
 app.get("/api/health", (req, res) => {
@@ -543,7 +582,7 @@ app.get("/api/scrape-progress", (req, res) => {
 
   const requestedDate = req.query.date?.toString() === "tomorrow" ? "tomorrow" : "today";
   const dateKey = selectedDateKey(requestedDate);
-  const scheduleCacheKey = `showings:v33:all:${dateKey}`;
+  const scheduleCacheKey = `showings:v34:all:${dateKey}`;
   const progress = scrapeProgressByKey.get(scheduleCacheKey);
 
   res.json({
@@ -572,13 +611,8 @@ app.get("/api/showings", async (req, res, next) => {
     const requestedDate = req.query.date?.toString() === "tomorrow" ? "tomorrow" : "today";
     const dateKey = selectedDateKey(requestedDate);
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
-    const scheduleCacheKey = `showings:v33:all:${dateKey}`;
-    const { value, cache, updatedAt, refreshing } = await getCached<SchedulePayload | any[]>(
-      scheduleCacheKey,
-      scheduleTtlMs,
-      () => loadSchedulePayload(dateKey, requestedDate, refresh, scheduleCacheKey),
-      { refresh, staleOnError: true, staleWhileRevalidate: true },
-    );
+    const scheduleCacheKey = `showings:v34:all:${dateKey}`;
+    const { value, cache, updatedAt, refreshing } = await getSchedule(dateKey, requestedDate, refresh);
     const scrapeProgress = scrapeProgressByKey.get(scheduleCacheKey);
     const baseShowings = onlyCurrentOrFuture(
       (Array.isArray(value) ? value : value.showings).map(ensureShowingCity),
@@ -657,15 +691,16 @@ app.get("/sitemap.xml", (req, res) => {
 
 app.use(express.static(frontendDistDirectory, { index: false }));
 
-app.get(/^(?!\/api(?:\/|$)).*/, (req, res) => {
-  fs.readFile(frontendIndexPath, "utf8", (error, html) => {
-    if (error) {
-      res.sendFile(frontendIndexPath);
-      return;
-    }
-
-    res.type("html").send(injectSeo(html, buildSeo(req)));
-  });
+app.get(/^(?!\/api(?:\/|$)).*/, async (req, res, next) => {
+  try {
+    const html = await fs.promises.readFile(frontendIndexPath, "utf8");
+    const seo = buildSeo(req);
+    const screeningsHtml = await initialScreeningsHtml(seo);
+    res.set("Cache-Control", "no-store");
+    res.type("html").send(injectSeo(html, seo, screeningsHtml));
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use((error, req, res, next) => {

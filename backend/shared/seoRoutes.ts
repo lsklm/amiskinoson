@@ -162,14 +162,14 @@ function showingsTitlePrefix(city: string | null, cinema: string | null, dateLab
   const capitalizedDateLabel = `${dateLabel[0].toLocaleUpperCase("et-EE")}${dateLabel.slice(1)}`;
 
   if (cinema && cinema !== "all") {
-    return `${capitalizedDateLabel} kinokava ${cinema}`;
+    return `${cinema} kinokava ${dateLabel === "homne" ? "homme" : "täna"}`;
   }
 
   if (!city || city === "all") {
     return `${capitalizedDateLabel} kinokava Eestis`;
   }
 
-  return `${cityGenitive(city)} ${dateLabel} kinokava`;
+  return `${cityGenitive(city)} kinokava ${dateLabel === "homne" ? "homme" : "täna"}`;
 }
 
 function moviesTitlePrefix(city: string | null, cinema: string | null) {
@@ -230,10 +230,11 @@ export function buildSeoMeta({
       ? `Otsingu "${trimmedSearch}" tulemused: ${countLabel}. Filtreeri Eesti kinode ${pluralDateLabel === "tänased" ? "tänaseid" : "homseid"} seansse linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`
       : `Otsingu "${trimmedSearch}" tulemused Eesti kinode ${pluralDateLabel === "tänased" ? "tänaste" : "homsete"} seansside hulgas. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`
     : countLabel
-      ? `${descriptionLead} ühes otsitavas vaates: ${countLabel}. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`
-      : `${descriptionLead} ühes otsitavas vaates. Filtreeri linna, kino, keele, vanusepiirangu ja IMDb hinnangu järgi.`;
+      ? `${descriptionLead}: ${countLabel}. Vaata filme, algusaegu, keelt ja subtiitreid ning ava piletilingid.`
+      : `${descriptionLead}. Vaata filme, algusaegu, keelt ja subtiitreid ning ava piletilingid.`;
 
   return {
+    heading: titlePrefix,
     description: description || defaultDescription,
     imageUrl: ogImageUrl,
     title,

@@ -118,8 +118,8 @@ async function main() {
     canonical: 'https://amiskinoson.ee/',
     robots: 'index,follow',
     includes: [
-      '<noscript id="seo-content">',
-      '<h1>A mis kinos on?</h1>',
+      '<main id="seo-content"',
+      '<h1>Tänane kinokava Eestis</h1>',
       '<a href="/seansid/koik">Kõik linnad</a>',
       '<a href="/seansid/tallinn/apollo-kino-plaza">Apollo Kino Plaza</a>',
       '<a href="/seansid/tartu/elektriteater">Elektriteater</a>',
@@ -133,14 +133,14 @@ async function main() {
   })
 
   await assertPage('/seansid/tallinn', {
-    titleIncludes: 'Tallinna tänane kinokava',
+    titleIncludes: 'Tallinna kinokava täna',
     descriptionIncludes: 'Tallinna tänased kinoseansid',
     canonical: 'https://amiskinoson.ee/seansid/tallinn',
     robots: 'index,follow',
   })
 
   await assertPage('/seansid/tallinn/apollo-kino-plaza?otsi=Vaiana&keel=eesti', {
-    titleIncludes: 'Tänane kinokava Apollo Kino Plaza - Vaiana',
+    titleIncludes: 'Apollo Kino Plaza kinokava täna - Vaiana',
     descriptionIncludes: 'Otsingu &quot;Vaiana&quot; tulemused Eesti kinode tänaste seansside hulgas',
     canonical: 'https://amiskinoson.ee/seansid/tallinn/apollo-kino-plaza',
     ogUrl: 'https://amiskinoson.ee/seansid/tallinn/apollo-kino-plaza',
@@ -155,6 +155,17 @@ async function main() {
   await assertPage('/seansid/koik/homme', {
     titleIncludes: 'Homne kinokava Eestis',
     canonical: 'https://amiskinoson.ee/seansid/koik/homme',
+  })
+
+  await assertPage('/seansid/keila', {
+    titleIncludes: 'Keila kinokava täna',
+    includes: ['<h1>Keila kinokava täna</h1>', '<a href="/seansid/keila/homme">Homme</a>'],
+    canonical: 'https://amiskinoson.ee/seansid/keila',
+  })
+  await assertPage('/seansid/keila/apollo-kino-keila/homme', {
+    titleIncludes: 'Apollo Kino Keila kinokava homme',
+    includes: ['<a href="/seansid/keila/apollo-kino-keila">Täna</a>'],
+    canonical: 'https://amiskinoson.ee/seansid/keila/apollo-kino-keila/homme',
   })
 
   const sitemap = await getText('/sitemap.xml')

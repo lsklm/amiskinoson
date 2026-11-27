@@ -58,6 +58,7 @@ export function buildPageSeo({
   canonicalUrl.hash = ''
 
   return {
+    heading: seo.heading,
     canonicalUrl: canonicalUrl.toString(),
     description: seo.description,
     imageUrl: seo.imageUrl,
